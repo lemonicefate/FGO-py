@@ -43,6 +43,17 @@ def serialize(lock):
             with lock:return func(*args,**kwargs)
         return wrapper
     return decorator
+
+def openCardSelection():
+    # The upstream space-key tap is near the edge of Attack and may not register.
+    # Only retry while the Attack button is still visible; never tap an open card screen.
+    fgoDevice.device.touch((1145,600),2100)
+    for attempt in range(2):
+        if not Detect(.2).isTurnBegin():return
+        logger.warning(f'Attack button still visible, retry centered tap {attempt+1}/2')
+        fgoDevice.device.touch((1145,600),900)
+    if Detect(.2).isTurnBegin():raise ScriptStop('Attack button did not open card selection')
+
 def guardian():
     logger=logging.getLogger('Guardian')
     prev=None
@@ -214,7 +225,7 @@ class ClassicTurn:
         logger.info(f'Turn {turn} Stage {self.stage} StageTurn {self.stageTurn} {self.servant}')
         if self.stageTurn==1:Detect.cache.setupEnemyGird()
         self.dispatchSkill()
-        fgoDevice.device.perform(' ',(2100,))
+        openCardSelection()
         fgoDevice.device.perform(self.selectCard(),(300,300,2300,1300,6000))
     def dispatchSkill(self):
         self.countDown=[[[max(0,j-1)for j in i]for i in self.countDown[0]],[max(0,i-1)for i in self.countDown[1]]]
@@ -270,7 +281,7 @@ class Turn:
         if self.stageTurn==1:self.enemy=[2,0,5][Detect.cache.setupEnemyGird()]
         self.enemy=[Detect.cache.getEnemyHp(i)for i in range(6)]
         self.dispatchSkill()
-        fgoDevice.device.perform(' ',(2100,))
+        openCardSelection()
         fgoDevice.device.perform(self.selectCard(),(300,300,2300,1300,6000))
     def dispatchSkill(self):
         self.countDown=[[[max(0,j-1)for j in i]for i in self.countDown[0]],[max(0,i-1)for i in self.countDown[1]]]

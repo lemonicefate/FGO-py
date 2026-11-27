@@ -4,7 +4,7 @@ from fgoConst import PACKAGE_TO_REGION
 from fgoFuse import fuse
 from fgoLogging import getLogger,logMeta
 from fgoMetadata import servantData,servantImg,classImg,materialImg,chapterImg,mapImg,questImg
-from fgoOcr import Ocr
+from fgoOcr import Ocr,readStageNumber
 from fgoSchedule import schedule
 logger=getLogger('Detect')
 
@@ -38,14 +38,20 @@ class XDetectBase(metaclass=logMeta(logger)):
     enemyGird=0
     tmpl=IMG
     ocr=OCR.EN
-    def retryOnError(err=(TypeError,ValueError,IndexError,AssertionError)):
+    def retryOnError(err=(TypeError,ValueError,IndexError,AssertionError),max_attempts=None):
         def wrapper(func):
             @wraps(func)
             def wrap(self,*args,**kwargs):
-                try:return func(self,*args,**kwargs)
-                except err:pass
-                logger.warning(f'Retry {getattr(func,"__qualname__",func)}({",".join(repr(i)for i in args)}{","if kwargs else""}{",".join("%s=%r"%i for i in kwargs.items())})')
-                return wrap(type(self)(),*args,**kwargs)
+                attempts=0
+                while True:
+                    try:return func(self,*args,**kwargs)
+                    except err as exc:
+                        attempts+=1
+                        if max_attempts is not None and attempts>=max_attempts:
+                            logger.error(f'Retry limit reached ({attempts}) in {func.__qualname__}: {exc!r}')
+                            raise
+                        logger.warning(f'Retry {getattr(func,"__qualname__",func)}({",".join(repr(i)for i in args)}{","if kwargs else""}{",".join("%s=%r"%i for i in kwargs.items())})')
+                        self=type(self)()
             return wrap
         return wrapper
     def __init__(self):
@@ -57,6 +63,13 @@ class XDetectBase(metaclass=logMeta(logger)):
     def _select(self,img,rect=(0,0,1280,720),threshold=.2):return(lambda x:numpy.argmin(x)if threshold>min(x)else None)([self._loc(i,rect)[0]for i in img])
     def _find(self,img,rect=(0,0,1280,720),threshold=.05):return(lambda loc:(rect[0]+loc[2][0]+(img[0].shape[1]>>1),rect[1]+loc[2][1]+(img[0].shape[0]>>1))if loc[0]<threshold else None)(self._loc(img,rect))
     def _ocrInt(self,rect):return OCR.EN.ocrInt(self._crop(rect))
+    def _ocrStage(self,rect,role):return readStageNumber(self._crop(rect),OCR.EN,f'fgoTemp/stageTemplates/{role}')
+    def _getStagePair(self):
+        # Read both values from the same captured frame to reject false stages (e.g. 17/3).
+        stage=self._ocrStage((884,14,902,37),'current')
+        total=self._ocrStage((912,13,932,38),'total')
+        if stage>total:raise ValueError(f'Inconsistent stage OCR: {stage}/{total}')
+        return stage,total
     def _ocrText(self,rect):raise NotImplementedError
     def _count(self,img,rect=(0,0,1280,720),threshold=.1):return cv2.connectedComponents((cv2.matchTemplate(self._crop(rect),img[0],cv2.TM_SQDIFF_NORMED,mask=img[1])<threshold).astype(numpy.uint8))[0]-1
     @staticmethod
@@ -135,8 +148,11 @@ class XDetectBase(metaclass=logMeta(logger)):
     def isWeeklyMission(self):return numpy.min(cv2.matchTemplate(servantImg[1][1][5][0],cv2.resize(self._crop((296,117,421,210)),(0,0),fx=.555,fy=.555,interpolation=cv2.INTER_CUBIC),cv2.TM_SQDIFF_NORMED))<.1
     def isWeeklyMissionListEnd(self):return self._isListEnd((1261,614))
     def getAp(self):return self._ocrInt((236,664,323,684))//1000
-    @retryOnError()
-    def getCardColor(self):return[+self._select((self.tmpl.ARTS,self.tmpl.QUICK,self.tmpl.BUSTER),(80+257*i,537,131+257*i,581))for i in range(5)]
+    @retryOnError(max_attempts=30)
+    def getCardColor(self):
+        colors=[self._select((self.tmpl.ARTS,self.tmpl.QUICK,self.tmpl.BUSTER),(80+257*i,537,131+257*i,581))for i in range(5)]
+        if None in colors:raise ValueError(f'Card color templates unmatched at {[i+1 for i,c in enumerate(colors) if c is None]}')
+        return colors
     def getCardCriticalRate(self):return[(lambda x:0 if x is None else x+1)(self._select((self.tmpl.CRITICAL1,self.tmpl.CRITICAL2,self.tmpl.CRITICAL3,self.tmpl.CRITICAL4,self.tmpl.CRITICAL5,self.tmpl.CRITICAL6,self.tmpl.CRITICAL7,self.tmpl.CRITICAL8,self.tmpl.CRITICAL9,self.tmpl.CRITICAL0),(76+257*i,350,113+257*i,405),.06))for i in range(5)]
     def getCardGroup(self):
         universe={0,1,2,3,4}
@@ -162,12 +178,12 @@ class XDetectBase(metaclass=logMeta(logger)):
     def getFieldServantNp(self,pos):return self._ocrInt((220+317*pos,655,271+317*pos,680))
     def getMaterial(self):return(lambda x:{materialImg[i][0]:x.count(i)for i in set(x)-{None}})([self._select(((i[1],None)for i in materialImg),(176+i%7*137,110+i//7*142,253+i%7*137,187+i//7*142),.02)for i in range(1,21)])
     def getSkillTargetCount(self):return(lambda x:numpy.bincount(numpy.diff(x))[1]+x[0])(cv2.dilate(numpy.max(cv2.threshold(numpy.max(self._crop((306,320,973,547)),axis=2),67,1,cv2.THRESH_BINARY)[1],axis=0).reshape(1,-1),numpy.ones((1,66),numpy.uint8)).ravel())if self._compare(self.tmpl.CROSS,(980,0,1280,300))else 0
-    @retryOnError()
+    @retryOnError(max_attempts=12)
     @validate()
-    def getStage(self):return self._ocrInt((884,14,902,37))
-    @retryOnError()
+    def getStage(self):return self._getStagePair()[0]
+    @retryOnError(max_attempts=12)
     @validate()
-    def getStageTotal(self):return self._ocrInt((912,13,932,38))
+    def getStageTotal(self):return self._getStagePair()[1]
     def getSummonHistory(self):XDetectBase._summonHistory=self._stack(XDetectBase._summonHistory,cv2.threshold(cv2.cvtColor(self._crop((147,157,1105,547)),cv2.COLOR_BGR2GRAY),128,255,cv2.THRESH_BINARY)[1],80)
     @classmethod
     def getSummonHistoryCount(cls):return cls.__new__(cls).inject(XDetectBase._summonHistory)._count((cls.tmpl.SUMMONHISTORY[0][...,0],cls.tmpl.SUMMONHISTORY[1]),(28,0,60,XDetectBase._summonHistory.shape[0]),.7)

@@ -6,6 +6,7 @@ dist/
 help/
 temp/
 fgoTemp/
+/tests/fixtures/stage/*.png
 *.pyc
 *.jpg
 *.7z
