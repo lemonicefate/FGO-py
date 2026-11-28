@@ -85,7 +85,7 @@ def screenshot():
 def bench():
     if not fgoDevice.device.available:
         return 'Device not available'
-    return(lambda bench:f'{f"点击 {bench[0]:.2f}ms"if bench[0]else""}{", "if all(bench)else""}{f"截图 {bench[1]:.2f}ms"if bench[1]else""}')(fgoKernel.bench(15))
+    return(lambda bench:f'{f"點擊 {bench[0]:.2f}ms"if bench[0]else""}{", "if all(bench)else""}{f"截圖 {bench[1]:.2f}ms"if bench[1]else""}')(fgoKernel.bench(15))
 
 def main(config):
     globals()['config']=config

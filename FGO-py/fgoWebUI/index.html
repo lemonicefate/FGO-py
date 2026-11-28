@@ -1,6 +1,7 @@
-<html>
+<html lang="zh-Hant-TW">
 
 <head>
+    <meta charset="utf-8">
     <title>FGO-py - hgjazhgj</title>
     <script src="http://ajax.googleapis.com/ajax/libs/jquery/1.8.0/jquery.min.js"></script>
     <script>
@@ -66,7 +67,7 @@ function teamupReset() {
     teamupLoad("DEFAULT");
 }
 function connect() {
-    let serial = prompt("连接到设备").replaceAll(" ","");
+    let serial = prompt("連接到裝置").replaceAll(" ","");
     if (serial == null) {
         return;
     }
@@ -136,7 +137,7 @@ function stop(){
     });
 }
 function stopLater(){
-    value = Number(prompt("剩余的战斗数量").replaceAll(" ",""));
+    value = Number(prompt("剩餘的戰鬥數量").replaceAll(" ",""));
     if (isNaN(value)) {
         return;
     }
@@ -175,34 +176,34 @@ function bench() {
 <body onload="teamupReset()">
     <h1>FGO-py</h1>
     位置<input type="number" id="teamIndex" min="0" max="10" value="0" /><br />
-    苹果
+    蘋果
     <select id="appleKind">
         <option>金</option>
-        <option>银</option>
-        <option>铜</option>
+        <option>銀</option>
+        <option>銅</option>
         <option>彩</option>
     </select>
     <input type="number" id="appleTotal" min="0" max="114514" value="0" /><br />
-    当前设备 <a id="device">{{ device }}</a> <button onclick="connect()">更改</button><br />
-    <button onclick="battle()">完成战斗</button>
+    目前裝置 <a id="device">{{ device }}</a> <button onclick="connect()">更改</button><br />
+    <button onclick="battle()">完成戰鬥</button>
     <button onclick="main()">肝</button>
-    <button onclick="classic()">陈年老肝</button>
-    <button onclick="pause()">挂起战斗</button>
-    <button onclick="stop()">终止战斗</button>
-    <button onclick="stopLater()">预约终止</button>
-    <button onclick="screenshot()">检查截图</button>
-    <button onclick="bench()">性能测试</button>
+    <button onclick="classic()">陳年老肝</button>
+    <button onclick="pause()">掛起戰鬥</button>
+    <button onclick="stop()">終止戰鬥</button>
+    <button onclick="stopLater()">預約終止</button>
+    <button onclick="screenshot()">檢查截圖</button>
+    <button onclick="bench()">效能測試</button>
     <br />
-    陈年老肝使用的编队信息
+    陳年老肝使用的編隊資訊
     <select id="teamName" onchange="teamupLoad(this.value)">
         {% for teamName in teamups %}
             <option>{{ teamName }}</option>
         {% endfor %}
     </select>
-    <button onclick="teamupSave()">保存</button>
+    <button onclick="teamupSave()">儲存</button>
     <button onclick="teamupReset()">重置</button>
     <br />
-    从者技能宝具<br />
+    從者技能寶具<br />
     {% for i in range(6) %}
         {{ i+1 }}
         {% for j in range(3) %}
