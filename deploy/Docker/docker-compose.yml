@@ -1,3 +1,5 @@
+# Historical upstream example: the legacy Web entrypoint is disabled in this fork.
+# Use the supported native Headless deployment described in readme.md.
 version: '3'
 
 services:

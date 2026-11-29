@@ -2,7 +2,10 @@ import argparse,os,sys
 from fgoConst import VERSION
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
-with open("../.git/HEAD")as f:head=f.read().strip()
+from pathlib import Path
+gitdir=Path('../.git')
+if gitdir.is_file():gitdir=gitdir.parent/gitdir.read_text().strip().removeprefix('gitdir: ')
+head=(gitdir/'HEAD').read_text().strip() if (gitdir/'HEAD').is_file() else ''
 
 parser=argparse.ArgumentParser(description=f'FGO-py {VERSION}')
 parser.add_argument('entrypoint',help='Program entry point (default: %(default)s)',type=str.lower,choices=['gui','cli','web'],default='gui'if head.endswith('master')else'cli',nargs='?')
@@ -13,7 +16,14 @@ parser.add_argument('-r','--readonly',help='Do not save configuration file on ex
 parser.add_argument('--no-color',help='Disable colored console output',action='store_true')
 arg=parser.parse_args()
 
+if arg.entrypoint=='web':
+    parser.error('Legacy Web mode is disabled for security. Use fgoHeadless.py or start.bat/start.sh instead.')
+
 if arg.no_color:os.environ['NO_COLOR']='1'
+
+from fgoLease import acquire
+try:controller_lease=acquire()
+except RuntimeError as e:parser.exit(1,str(e)+'\n')
 
 match arg.entrypoint:
     case'gui':from fgoGui import main

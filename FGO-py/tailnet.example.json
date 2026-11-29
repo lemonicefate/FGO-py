@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "host": "desktop.example.ts.net:9443",
+  "https_port": 9443,
+  "gateway_port": 15002,
+  "access_mode": "tailnet",
+  "allowed_login": null,
+  "funnel": false
+}

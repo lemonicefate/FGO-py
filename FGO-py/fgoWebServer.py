@@ -1,4 +1,4 @@
-import base64,cv2,json,time
+import ast,base64,cv2,json,time
 from flask import Flask,redirect,render_template,request,url_for
 import fgoDevice
 import fgoKernel
@@ -8,6 +8,10 @@ logger=getLogger('Web')
 
 teamup=IniParser('fgoTeamup.ini')
 app=Flask(__name__,static_folder='fgoWebUI',template_folder='fgoWebUI')
+
+@app.before_request
+def legacy_disabled():
+    return 'Legacy Web mode is disabled. Use the Headless console instead.', 410
 
 @app.route('/')
 def root():
@@ -24,7 +28,7 @@ def connect():
 
 @app.route('/api/teamup/load',methods=['POST'])
 def teamupLoad():
-    return {i:eval(j)for i,j in teamup[request.form['teamName']].items()}
+    return {i:ast.literal_eval(j)for i,j in teamup[request.form['teamName']].items()}
 
 @app.route('/api/teamup/save',methods=['POST'])
 def teamupSave():
@@ -88,5 +92,4 @@ def bench():
     return(lambda bench:f'{f"點擊 {bench[0]:.2f}ms"if bench[0]else""}{", "if all(bench)else""}{f"截圖 {bench[1]:.2f}ms"if bench[1]else""}')(fgoKernel.bench(15))
 
 def main(config):
-    globals()['config']=config
-    app.run(host='0.0.0.0', port='15000')
+    raise RuntimeError('Legacy Web mode is disabled. Use fgoHeadless.py instead.')
