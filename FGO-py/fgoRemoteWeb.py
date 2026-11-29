@@ -275,6 +275,11 @@ def create_app(bridge, secret):
         return response
 
     @app.before_request
+    def retired_gui_bridge():
+        # The optional legacy bridge is not released until its device races are fixed.
+        return jsonify(error='legacy_gui_bridge_disabled', replacement='headless'), 410
+
+    @app.before_request
     def require_auth():
         if request.path == '/':
             return None
@@ -329,6 +334,7 @@ def create_app(bridge, secret):
 
 
 def start(window):
+    raise RuntimeError('Legacy GUI Web bridge is disabled; use the Headless console instead')
     secret = load_or_create_token()
     bridge = GuiBridge(window)
     window.remoteWebBridge = bridge

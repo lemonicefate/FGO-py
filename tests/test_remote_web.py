@@ -15,63 +15,38 @@ class RemoteWebTests(unittest.TestCase):
         self.client = create_app(self.bridge, self.secret).test_client()
         self.header = {'Authorization': 'Bearer ' + self.secret}
 
-    def test_page_serves_without_secrets(self):
-        response = self.client.get('/')
-        self.assertEqual(response.status_code, 200)
-        self.assertNotIn(self.secret.encode(), response.data)
-        self.assertIn(b'FGO-py Remote', response.data)
+    def test_all_legacy_routes_are_disabled_even_with_valid_token(self):
+        paths = ('/', '/api/status', '/api/screenshot', '/api/history',
+                 '/api/action', '/api/gesture', '/unknown')
+        for method in ('GET', 'POST', 'HEAD', 'OPTIONS'):
+            for path in paths:
+                for headers in ({}, self.header):
+                    with self.subTest(method=method, path=path, authorized=bool(headers)):
+                        response = self.client.open(path, method=method, headers=headers,
+                            json={'action': 'battle', 'type': 'tap', 'start': [640, 360]})
+                        self.assertEqual(response.status_code, 410)
+                        self.assertNotIn(self.secret.encode(), response.data)
+        self.assertEqual(self.bridge.mock_calls, [])
 
-    def test_status_requires_authorization(self):
-        self.assertEqual(self.client.get('/api/status').status_code, 401)
-        self.assertEqual(self.client.get('/api/status', headers={'Authorization': 'Bearer wrong'}).status_code, 401)
+    def test_disabled_response_retains_security_headers(self):
         response = self.client.get('/api/status', headers=self.header)
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.json['running'])
-
-    def test_screenshot_requires_authorization(self):
-        self.assertEqual(self.client.get('/api/screenshot').status_code, 401)
-        response = self.client.get('/api/screenshot', headers=self.header)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data, b'PNG!')
-        self.assertEqual(response.mimetype, 'image/png')
-
-    def test_screenshot_returns_unavailable(self):
-        self.bridge.screenshot.return_value = None
-        self.assertEqual(self.client.get('/api/screenshot', headers=self.header).status_code, 503)
-
-    def test_remote_commands_are_authenticated_and_allowlisted(self):
-        self.assertEqual(self.client.post('/api/action', json={'action': 'stop'}).status_code, 401)
-        self.bridge.send.assert_not_called()
-        self.assertEqual(self.client.post('/api/action', json={'action': 'exec'}, headers=self.header).status_code, 400)
-        self.bridge.send.assert_not_called()
-        for action in ['pause', 'resume', 'stop', 'battle', 'main', 'takeover', 'release']:
-            with self.subTest(action=action):
-                response = self.client.post('/api/action', json={'action': action}, headers=self.header)
-                self.assertEqual(response.status_code, 202)
-                self.assertEqual(response.json, {'queued': action})
-        self.assertEqual(self.bridge.send.call_count, 7)
-
-    def test_gestures_require_auth_and_validate_coordinates(self):
-        url = '/api/gesture'
-        valid = {'type': 'tap', 'start': [640, 360]}
-        self.assertEqual(self.client.post(url, json=valid).status_code, 401)
-        for bad in ({'type':'tap','start':[1280,0]}, {'type':'swipe','start':[1,1]},
-                    {'type':'swipe','start':[1,1],'end':[1,1]},
-                    {'type':'tap','start':[True,1]}):
-            self.assertEqual(self.client.post(url, json=bad, headers=self.header).status_code, 400)
-        self.assertEqual(self.client.post(url, json=valid, headers=self.header).status_code, 202)
-        self.bridge.gesture.assert_called_once_with({'type':'tap','start':(640,360),'end':None})
-
-    def test_gesture_not_ready_returns_conflict(self):
-        self.bridge.gesture.side_effect = RuntimeError('not ready')
-        response = self.client.post('/api/gesture', json={'type':'tap','start':[640,360]}, headers=self.header)
-        self.assertEqual(response.status_code, 409)
-
-    def test_no_csrf_cookie_or_cache(self):
-        response = self.client.get('/api/status', headers=self.header)
+        self.assertEqual(response.json['error'], 'legacy_gui_bridge_disabled')
+        self.assertEqual(response.json['replacement'], 'headless')
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
         self.assertEqual(response.headers['X-Frame-Options'], 'DENY')
         self.assertNotIn('Set-Cookie', response.headers)
+
+    def test_start_rejects_before_any_token_device_or_server_operation(self):
+        from unittest.mock import patch
+        from fgoRemoteWeb import start
+        with patch('fgoRemoteWeb.load_or_create_token') as token, \
+             patch('fgoRemoteWeb.GuiBridge') as bridge, \
+             patch('fgoRemoteWeb.create_app') as app, \
+             patch('fgoRemoteWeb.Thread') as thread:
+            with self.assertRaisesRegex(RuntimeError, 'disabled'):
+                start(Mock())
+            for operation in (token, bridge, app, thread):
+                operation.assert_not_called()
 
     def test_secret_is_persistent_and_not_weak(self):
         with tempfile.TemporaryDirectory() as temp:
