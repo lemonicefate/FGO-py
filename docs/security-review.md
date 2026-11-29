@@ -22,8 +22,8 @@
 
 | 套件 | 版本 | Advisory | 處置 |
 |---|---|---|---|
-| opencv-python | 4.6.0.66 | [GHSA-qr4w-53vh-m672](https://github.com/advisories/GHSA-qr4w-53vh-m672) | 待解決 |
-| opencv-contrib-python | 4.6.0.66 | [GHSA-cxjf-x6jp-p7mc](https://github.com/advisories/GHSA-cxjf-x6jp-p7mc) | 待解決 |
+| opencv-python | 4.6.0.66 | [GHSA-qr4w-53vh-m672](https://github.com/advisories/GHSA-qr4w-53vh-m672) | 候選 lock 已移除 |
+| opencv-contrib-python | 4.6.0.66 | [GHSA-cxjf-x6jp-p7mc](https://github.com/advisories/GHSA-cxjf-x6jp-p7mc) | 候選 lock 已升至 4.11.0.86 |
 | tqdm | 4.66.1 | [GHSA-g7vv-2v7x-gj9p](https://osv.dev/vulnerability/GHSA-g7vv-2v7x-gj9p) | 已更新至 4.66.3 |
 
 OpenCV 的兩個套件公告對應同一 libwebp 漏洞；修補版本從 4.8.1.78 起。Airtest 1.3.2 目前限制 contrib 版至 4.6.0.66，不應直接覆寫解析限制或混裝不同版本。現有正常截圖路徑不提供任意網路影像上傳功能，但不能因此宣稱漏洞不可利用；不要載入來源不可信的圖片。正式發行前應驗證安全版本、單一 cv2 供應來源及 Windows／Linux／實機相容性，或明確記錄剩餘風險的接受決策。
@@ -32,7 +32,7 @@ OpenCV 的兩個套件公告對應同一 libwebp 漏洞；修補版本從 4.8.1.
 
 - 最新 Airtest 1.4.3 的 PyPI metadata 仍將 OpenCV contrib 上限設為 4.6.0.66；pponnxcr 2.1 另要求 opencv-python。單純升級 Airtest 無法解除限制。
 - 獨立 Windows 測試環境以明確的實驗性 resolver metadata 調整，僅安裝 opencv-contrib-python 4.11.0.86，保留 NumPy 1.26.3 與 Airtest 1.3.2。OpenCV、Airtest、OCR 套件均可匯入，61 項 Python 回歸通過；查詢 OSV 時該 OpenCV 版本無命中。
-- 原始 wheel metadata 的 uv pip check 仍回報兩項不相容（Airtest 版本上限、pponnxcr 要求另一發行套件）。這不是正式受支援的相依組合。PR 的正式 lockfile 暫未變更，實機及 Linux 候選環境尚需驗證。應經上游修正、受維護的相依補丁，或明確接受有文件紀錄的相依覆寫，再決定採用方式。
+- 原始 wheel metadata 的 uv pip check 仍回報兩項不相容（Airtest 版本上限、pponnxcr 要求另一發行套件）。這不是正式受支援的相依組合。維護者已同意試行有文件紀錄的相依覆寫；候選 PR lockfile 改為單一 contrib 4.11.0.86。Windows 留存實機畫面以兩版 OpenCV 離線比較，均辨識 Stage 1/3、Attack=True；不公開原始截圖。Linux CI 及兩平台實機完整戰鬥仍須驗收；如無法合理解決相容性問題，回復原 lockfile，並保留漏洞 TODO。
 
 掃描不涵蓋原生系統函式庫、未鎖定工具、所有間接二進位組件與未知漏洞。
 

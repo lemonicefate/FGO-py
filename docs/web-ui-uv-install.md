@@ -63,11 +63,15 @@ update.bat / update.sh 只依當前版本的 uv.lock 同步套件，不自行 gi
   uv 靜態 metadata 將二者限定 Windows；Linux Android 路徑不使用 Windows 自動化。
   Airtest 安裝後的 upstream metadata 仍可能讓 pip check 回報缺 pywinauto，
   這是已知上游 metadata 不一致，不代表 Windows-only 模組應裝在 Linux。
-- Airtest 與 pponnxcr 分別宣告 opencv-contrib-python 和 opencv-python。
-  兩者都提供 cv2，官方不建議混裝；此版為保持現有相依相容，
-  兩者固定 4.6.0.66（Windows 實測 cv2 4.6.0），不是長期理想方案。
-  不要獨立更新或卸載其中一個；環境損壞時建立全新的 .venv。
-  後續需處理上游依賴，才能真正只保留一個 OpenCV 發行套件。
+- 本 fork 的 uv 候選環境僅使用 opencv-contrib-python 4.11.0.86（含標準 cv2 功能），
+  保留 NumPy 1.26.3，修補舊版 libwebp 已知漏洞，避免兩套件共用 cv2。
+  pyproject.toml 明確覆寫 Airtest 1.3.2 的 OpenCV 上限及 pponnxcr 2.1 的發行套件名稱。
+  這是本 fork 的相容性選擇，不是上游正式支援；安裝後 uv pip check 仍會報告這兩項
+  原始 wheel metadata 差異，Linux 另有已知 pywinauto 差異。
+  請使用鎖定的 uv 環境，不要另行 pip install opencv-python；從舊雙套件環境升級時，
+  請使用全新目錄／.venv，保留舊版以便回復。
+  CI 執行 scripts/check_cv_environment.py 檢查唯一提供者、匯入、影像編解碼及遮罩比對。
+  實機完整戰鬥驗收仍為正式發行門檻；後續追蹤上游相依宣告修正。
 - Debian 系統原本缺 libGL；原生 apt 套件與 Python 虛擬環境是不同層級。
   不由安裝腳本自動執行 sudo。
 - 不會自動安裝 uv、不會要求系統管理員密碼。Android 連線與遊戲資源消耗
