@@ -296,8 +296,5 @@ def main(config):
     myWin=MainWindow(config)
     myWin.show()
     if os.environ.get('FGO_REMOTE_WEB')=='1':
-        try:
-            from fgoRemoteWeb import start
-            start(myWin)
-        except Exception as exc:logger.exception(exc)
+        logger.warning('Legacy GUI Web bridge is disabled; use the Headless console instead')
     sys.exit(app.exec())

@@ -13,7 +13,7 @@
 - Headless 綁定 IPv4 loopback，限制 Host、Origin、固定請求標記、請求大小；手勢與任務經控制器驗證。固定標記不是秘密或身分驗證，同主機程序屬信任邊界。
 - 遠端閘道預設停用，僅綁 loopback；需 Tailscale Serve 專用 app capability、明確 Host、Origin、路徑白名單及 JSON POST。只轉送固定 loopback 上游。不應使用 Funnel、直接 LAN 綁定或其他代理繞過授權。
 - Tailnet 全裝置授權不是最小權限；公開部署建議使用限制裝置及身分的政策。仍需在真正未授權裝置與非 Tailnet 網路實測拒絕連線。
-- 舊 GUI 橋接不是推薦遠端路徑。原上游 Web 入口存在未驗證的網路暴露、不安全的設定解析及 HTTP 第三方腳本，因此已停用：CLI 拒絕啟動、直接呼叫 server main 拒絕監聽、WSGI 路由回應 410；歷史原始碼保留，設定解析亦改為 literal_eval。舊 Docker Web 範例不再適用，請遷移至 Headless。
+- 舊選配 GUI Web 橋接本版停用；不影響原桌面 GUI。原上游 Web 入口存在未驗證的網路暴露、不安全的設定解析及 HTTP 第三方腳本，因此已停用：CLI 拒絕啟動、直接呼叫 server main 拒絕監聽、WSGI 路由回應 410；歷史原始碼保留，設定解析亦改為 literal_eval。舊 Docker Web 範例不再適用，請遷移至 Headless。
 - 新版控制台未設任意命令執行或檔案上傳 API；此結論限已審視的控制路徑，不表示無其他可利用缺陷。
 
 ## 依賴掃描（2026-11-29）
@@ -39,7 +39,7 @@ OpenCV 的兩個套件公告對應同一 libwebp 漏洞；修補版本從 4.8.1.
 - Windows／MuMu：一場完成、7 回合、0 敗北，任務約 358 秒，設定回復道具 0，正常達到停止條件並回到 idle。
 - Linux／Xperia XZ3：一場完成、4 回合、0 敗北，任務約 140 秒，設定回復道具 0，正常達到停止條件並回到 idle。由直向桌面切換橫向遊戲後曾發生畫面幾何變更及裁切，重新連線後正常；自動比例與電源管理仍列 TODO。
 - 維護者回報非 Tailnet 行動網路無法存取控制台；此為人工驗收，未獨立重現，亦未取代 Tailnet 內未獲專屬 capability 裝置的負向驗收。
-- 獨立審查尚未完成：審查 CLI 因非互動模式無法核准命令權限而拒絕執行，未產出結果；不得視為 PASS。
+- 獨立 AGY 審查（gemini-4-neon-high）分段完成主要 Headless、Tailscale、裝置、啟動、依賴與核心路徑；修正任務結束競態、非 JSON 截圖錯誤保留舊畫面、停止次數空白誤判為 0，補審通過。舊選配 GUI Web 橋接另被判定 BLOCK（裝置接管／截圖競態、快取時效、事件同步及座標 rounding）。本版封閉其 GUI 啟動、直接 startup 與全部 HTTP 路由（410），保留原始碼及重新啟用前的 TODO；不宣稱橋接內部問題已修復。原桌面 GUI、Headless 與 Tailscale 路徑保留。
 
 掃描不涵蓋原生系統函式庫、未鎖定工具、所有間接二進位組件與未知漏洞。
 

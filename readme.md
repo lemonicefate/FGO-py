@@ -29,6 +29,7 @@
 - [ ] 評估獨立 OCR 分支的影像 fallback
 - [x] 單一修補版 OpenCV 4.11.0.86 候選環境完成 Windows／Linux 單場戰鬥及 CI 驗收
 - [ ] 追蹤 Airtest／pponnxcr 上游相依宣告，移除暫時性覆寫
+- [ ] 修復舊選配 GUI Web 橋接的裝置競態、快取、事件同步及座標邊界後，才評估重新啟用（本版停用；Headless 與原桌面 GUI 不受影響）
 
 勾選表示功能已實作或所述驗收已完成，不代表每項功能均已在所有裝置、地區及情境完成實機驗收。其他活動地圖的自動導航不在目前 MVP 範圍。
 
@@ -55,7 +56,7 @@ sh start.sh
 
 ## 遠端操作與安全
 
-新版 Headless 控制台僅監聽 IPv4 loopback。本機免金鑰設計信任同一主機的程序，固定請求標記不是身分驗證。請勿直接對 LAN 或網際網路開放控制台。上游舊版 `fgo.py web` 因未驗證的網路入口及不安全的設定解析已停用；請改用 `fgoHeadless.py` 或 `start.bat`／`start.sh`。舊 Docker Web 範例不再適用，GUI、CLI 與選配 GUI 橋接不變。
+新版 Headless 控制台僅監聽 IPv4 loopback。本機免金鑰設計信任同一主機的程序，固定請求標記不是身分驗證。請勿直接對 LAN 或網際網路開放控制台。上游舊版 `fgo.py web` 因未驗證的網路入口及不安全的設定解析已停用；請改用 `fgoHeadless.py` 或 `start.bat`／`start.sh`。舊 Docker Web 範例不再適用，原桌面 GUI 與 CLI 保留；舊選配 GUI Web 橋接（`FGO_REMOTE_WEB=1`）因裝置競態暫停發布，請改用獨立 Headless 控制台。
 
 選配遠端操作請使用 [Tailscale 授權閘道說明](docs/web-ui-tailnet-access.md)，設定自己的裝置授權及專用 capability；建議採最小權限，不開啟 Funnel。勿公開設定檔、裝置序號、遊戲截圖、私人日誌或網路資訊。
 
