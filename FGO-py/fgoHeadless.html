@@ -139,7 +139,7 @@ async function capture(path='screenshot',epoch=actionEpoch){
  const current=()=>epoch===actionEpoch&&generation===frameEpoch;
  const r=await fetch('/api/'+path,{headers:{'X-FGO-Console':'1',Accept:path==='screenshot'?'image/jpeg':'image/png'},cache:'no-store'});
  if(!current())return;
- if(!r.ok){const error=(await r.json()).error||r.status;if(current()){clearFrame();throw Error(error)}return}
+ if(!r.ok){const error=(await r.json().catch(()=>null))?.error||r.status;if(current()){clearFrame();throw Error(error)}return}
  const next={id:r.headers.get('X-Frame-Id'),width:Number(r.headers.get('X-Frame-Width')),height:Number(r.headers.get('X-Frame-Height')),source:r.headers.get('X-Frame-Source'),time:Number(r.headers.get('X-Frame-Time'))};
  const blob=await r.blob();if(!current())return;next.extension=blob.type==='image/jpeg'?'jpg':'png';
  if(blobUrl)URL.revokeObjectURL(blobUrl);
@@ -188,7 +188,7 @@ function readAdvanced(){const body=Object.fromEntries(advancedKeys.map(k=>[k,$(k
 async function loadAdvanced(){const r=await api('advanced');const selected=$('preset').value;$('preset').replaceChildren(...r.presets.map(n=>new Option(n,n)));if(r.presets.includes(selected))$('preset').value=selected;$('mappedKey').replaceChildren(...r.keys.map(k=>new Option(k.charCodeAt(0)>=32&&k.charCodeAt(0)<127?(k===' '?'Space':k):'VK '+k.charCodeAt(0).toString(16).toUpperCase(),k)));}
 $('loadAdvanced').onclick=()=>run(loadAdvanced);
 $('saveAdvanced').onclick=()=>run(async()=>show(await api('advanced','POST',readAdvanced())));
-$('stopAfter').onclick=()=>run(async()=>show(await api('advanced/stop-after','POST',{task_id:state.taskId,count:Number($('stopAfterCount').value)})));
+$('stopAfter').onclick=()=>run(async()=>{const raw=$('stopAfterCount').value;if(raw==='')throw Error('請填寫剩餘戰鬥數');show(await api('advanced/stop-after','POST',{task_id:state.taskId,count:Number(raw)}))});
 $('runAdvanced').onclick=()=>run(async()=>{const action=$('advancedAction').value;if(!window.confirm('確定執行所選操作？部分功能會消耗遊戲資源或道具。'))return;const settings=readSettings();if(action==='classic'&&settings.appleTotal>0&&!window.confirm('確定允許使用 '+settings.appleTotal+' 個 AP 回復道具？'))return;show(await api('task/settings','POST',settings));show(await api('advanced','POST',readAdvanced()));clearFrame();show(await api('task/start','POST',{action,preset:$('preset').value||'DEFAULT'}))});
 $('readPreset').onclick=()=>run(async()=>{$('presetData').value=JSON.stringify((await api('advanced/preset?name='+encodeURIComponent($('preset').value))).data,null,2)});
 $('writePreset').onclick=()=>run(async()=>{if(!window.confirm('保存至現有 Teamup INI？同名預設將被更新。'))return;const name=$('presetName').value;await api('advanced/preset','POST',{name,data:JSON.parse($('presetData').value)});await loadAdvanced();$('preset').value=name;});

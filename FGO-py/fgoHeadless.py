@@ -86,7 +86,8 @@ class Controller:
 
     @property
     def running(self):
-        return self.worker is not None and self.worker.is_alive()
+        # Finalization publishes task_result under the lock, before the thread exits.
+        return self.worker is not None and self.worker.is_alive() and self.task_result is None
 
     def status(self):
         with self.lock:
