@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FGO-py 控制台</title>
+<meta name="description" content="本機 FGO 自動刷關、裝置控制與遊戲畫面監控。">
+<style>
+/* Hallmark: Rim / night; app screen redesign; local fonts, no network assets. */
+/* Hallmark · dropped #key, key · user explicitly requested key-free local access */
+/* Hallmark · reworded "fgo-py web" to "fgo-py 控制台" · describe the actual console */
+:root{
+ color-scheme:dark;--paper:#151412;--well:#201e1b;--sunken:#10100f;--ink:#f0eee9;--sub:#c9c5bd;--muted:#a8a49b;--rule:#514c45;--quiet-rule:#39352f;--accent:#f2a45c;--accent-ink:#1e140b;--secondary:#a9c9f5;--danger:#f7a6a1;--disabled:#302d28;--disabled-ink:#a49e94;--focus:#ffd09f;--font:system-ui,"Microsoft JhengHei",sans-serif;--mono:ui-monospace,Consolas,monospace
+}
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{max-width:1440px;margin:0 auto;padding:clamp(16px,3vw,44px);font:16px/1.5 var(--font);background:var(--paper);color:var(--ink)}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--rule);padding-bottom:20px;margin-bottom:24px}
+h1,h2,summary{font-weight:500;line-height:1.2;margin:0;text-wrap:balance}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-.045em}h2,summary{font-size:20px;letter-spacing:-.025em}
+header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.workspace{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:20px;align-items:start}
+section{min-width:0;border-top:1px solid var(--rule);padding:16px 0}
+.device-panel,.advanced-panel,.logs-panel{grid-column:1/-1}
+.device-panel{padding:16px;background:var(--well);color:var(--ink);border:1px solid var(--quiet-rule)}
+.device-top,.device-controls,.screen-controls,.task-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.device-top{justify-content:space-between;margin-bottom:12px}
+.device-controls select{flex:1 1 220px;min-width:0}
+#status{margin:0;color:var(--secondary);font-size:14px;overflow-wrap:anywhere}
+#message{white-space:pre-wrap;margin:8px 0 0;color:var(--danger);overflow-wrap:anywhere}#message:empty{display:none}
+p{margin:12px 0;color:var(--sub);font-size:14px}
+button,select,input,textarea{font:inherit;border:1px solid var(--rule);background:var(--sunken);color:var(--ink);padding:12px;min-height:44px;border-radius:0;max-width:100%;margin:0}
+button{font-weight:500;cursor:pointer;background:var(--well)}
+button:not(:disabled):hover{border-color:var(--accent);color:var(--accent)}
+button:not(:disabled):active{background:var(--rule);transform:translateY(1px)}
+button:disabled,select:disabled,input:disabled,textarea:disabled{background:var(--disabled);color:var(--disabled-ink);border-color:var(--muted);cursor:not-allowed}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+#start:not(:disabled){background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#start:not(:disabled):hover{background:var(--focus);color:var(--accent-ink)}
+#stop:not(:disabled){color:var(--danger);border-color:var(--danger)}
+label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:14px;min-width:0}
+label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:8px;color:var(--sub)}
+input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px;min-height:0;padding:0}
+input[type=number],pre,#frameInfo{font-family:var(--mono);font-variant-numeric:tabular-nums}
+select,textarea,input:not([type=checkbox]){width:100%;min-width:0;border-color:var(--muted)}
+.screen-controls{justify-content:space-between;margin:16px 0 12px}
+.screen-well{position:relative;aspect-ratio:16/9;background:var(--sunken);border:1px solid var(--rule);display:grid;place-items:center;overflow:hidden}
+.screen-well:has(#screen[hidden])::before{content:"尚未擷取遊戲畫面";color:var(--muted);font-size:14px}
+#screen{width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;display:block}
+[hidden],#screen[hidden]{display:none!important}
+#frameInfo{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.task-panel{padding:16px;background:var(--well);color:var(--ink);border:1px solid var(--quiet-rule)}
+.task-panel>h2{margin-bottom:16px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.task-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:16px;border-top:1px solid var(--rule)}
+#errorShot{grid-column:span 2}
+@media(max-width:500px){.task-actions{grid-template-columns:repeat(2,minmax(0,1fr))}#start,#errorShot{grid-column:1/-1}}
+#navPanel{margin:16px 0;padding:12px;border:1px solid var(--rule)}
+#navPanel>*{margin-bottom:8px}#navPanel button{margin-right:4px}
+pre{background:var(--sunken);border:1px solid var(--quiet-rule);padding:12px;margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--sub);font-size:13px}
+summary{cursor:pointer;padding:4px 0;color:var(--ink)}
+#advancedPanel>div{border-top:1px solid var(--quiet-rule);padding:16px 0;display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+#advancedPanel>div>label{flex:1 1 200px}#advancedPanel textarea{min-height:120px}
+a{color:var(--secondary);text-underline-offset:3px;white-space:nowrap}
+@media(max-width:800px){.workspace{grid-template-columns:minmax(0,1fr);gap:12px}header{align-items:flex-start}header button{flex-shrink:0;font-size:14px}.device-controls button{flex:1 1 auto}.task-panel{padding:12px}}
+@media(max-width:360px){.fields{grid-template-columns:1fr}header{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+</style></head><body>
+<header><div><h1>FGO-py 控制台</h1><p>本機自動刷關與遊戲監控 · <a href="https://github.com/lemonicefate/FGO-py" target="_blank" rel="noopener noreferrer">原始碼（AGPLv3）</a></p></div><button id="login">重新連線</button></header>
+<main class="workspace">
+<section class="device-panel"><div class="device-top"><h2>裝置</h2><p id="status" role="status">正在連線至控制台</p></div>
+<div class="device-controls"><select id="devices" aria-label="裝置"></select>
+<button id="scan" disabled>重新掃描</button><button id="connect" disabled>連接</button>
+<button id="disconnect" disabled>中斷</button><button id="refresh" disabled>更新狀態</button></div>
+<p id="message" role="status"></p></section>
+<section class="screen-panel"><h2>遊戲畫面</h2><div class="screen-controls"><label><input id="auto" type="checkbox"> 自動更新（2 秒）</label><button id="shot" disabled>更新截圖</button></div><div class="screen-well"><img id="screen" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" hidden alt="FGO 遊戲畫面"></div><p id="frameInfo">尚未擷取</p><p>閒置時可點擊或拖曳即時畫面；畫面失效時請重新擷取。</p></section>
+<section class="task-panel"><h2>刷關任務</h2><label>模式 <select id="mode"><option value="manual">手動定位（預設）</option><option value="navigation">既有關卡導航</option></select></label><p>手動模式請先進入關卡。導航僅支援既有清單；活動關卡請手動定位。</p><div id="navPanel" hidden><button id="loadQuests">載入支援關卡</button><select id="quest" aria-label="關卡"></select><label>關卡次數（0 不限）<input id="times" type="number" min="0" max="1919810" value="1"></label><button id="addQuest">加入佇列</button><label>佇列 <select id="queueList" size="4"></select></label><button id="queueUp">上移</button><button id="queueDown">下移</button><button id="queueRemove">移除</button><button id="queueClear">清空</button><label><input id="queueWait" type="checkbox" checked>等待 AP 回復（原始導航行為）</label></div>
+<div class="fields"><label>隊伍（0 沿用目前隊伍）<input id="teamIndex" type="number" min="0" max="15" value="0"></label>
+<label>戰鬥次數（0 不限）<input id="repeat" type="number" min="0" max="1919810" value="1"></label>
+<label>回復道具 <select id="appleKind"><option value="0">金蘋果</option><option value="1">銀蘋果</option><option value="2">青蘋果</option><option value="3">銅蘋果</option><option value="4">聖晶石</option></select></label>
+<label>最多使用數量（0 不使用）<input id="appleTotal" type="number" min="0" max="114514" value="0"></label>
+</div><div class="task-actions"><button id="start" disabled>開始刷關</button><button id="pause" disabled>暫停</button><button id="stop" disabled>停止</button><button id="resume" disabled>繼續</button><button id="save" disabled>保存設定</button><button id="takeover" disabled>人工接管</button><button id="release" disabled>結束接管</button><button id="errorShot" disabled>查看異常快取截圖</button></div><p>接管須等待安全暫停；若已觸控，結束接管會停止舊任務，請重新開始。</p>
+<pre id="taskResult" style="white-space:pre-wrap;overflow-wrap:anywhere">尚未執行</pre></section>
+<section class="advanced-panel"><details id="advancedPanel"><summary>進階功能</summary><p>沿用既有 FGO-py 功能；執行前請先手動切換至對應畫面。</p><button id="loadAdvanced">載入進階選項</button><div><label><input id="autoFormation" type="checkbox">自動編隊</label><label><input id="stopOnDefeated" type="checkbox" checked>敗北停止</label><label><input id="stopOnKizunaReisou" type="checkbox" checked>羈絆禮裝停止</label><label>特殊掉落剩餘數（0 不限）<input id="specialDrop" type="number" min="0" max="1919810" value="0"></label><button id="saveAdvanced">保存進階設定</button></div><div><label>剩餘戰鬥數（0 取消）<input id="stopAfterCount" type="number" min="0" max="1919810" value="1"></label><button id="stopAfter">更新停止條件</button></div><div><label>操作 <select id="advancedAction"><option value="battle">單場戰鬥</option><option value="classic">Classic 刷關</option><option value="fp">友情點召喚</option><option value="lottery">無限池</option><option value="mail">禮物箱</option><option value="synthesis">合成</option><option value="history">召喚紀錄</option><option value="bench">裝置效能測試</option><option value="weekly">讀取週任務佇列</option></select></label><button id="runAdvanced">執行所選功能</button></div><div><label>Classic 隊伍 <select id="preset"><option>DEFAULT</option></select></label><button id="readPreset">讀取預設</button><label>隊伍資料（原始設定檔的結構化資料）<textarea id="presetData" rows="6" style="width:100%;box-sizing:border-box"></textarea></label><label>另存名稱 <input id="presetName" maxlength="64"></label><button id="writePreset">保存預設</button></div><div><button id="forceRatio">設定 16:9</button><button id="resetRatio">重設解析度</button><label>原版映射按鍵 <select id="mappedKey"></select></label><button id="sendKey">送出映射鍵</button><button id="downloadShot">下載目前截圖</button></div><p>桌面置頂、系統匣、剪貼簿程式碼執行不提供網頁版本；FGO-py 仍可獨立使用原 GUI。<a href="https://github.com/hgjazhgj/fgo-py" target="_blank" rel="noopener noreferrer">原專案</a> · <a href="https://github.com/hgjazhgj/FGO-ExpBall" target="_blank" rel="noopener noreferrer">ExpBall</a></p></details></section><section class="logs-panel"><h2>近期紀錄</h2><pre id="logs" style="max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></main>
+<script>
+let ready=false,busy=false,state=null,frame=null,blobUrl=null,pollTimer=null,pageActive=true,pointerStart=null,taskTimer=null,questLabels={};
+let actionEpoch=0,frameEpoch=0,statusPolling=false,autoCapturePending=null;
+const $=id=>document.getElementById(id);
+async function api(path,method='GET',body){
+ const r=await fetch('/api/'+path,{method,cache:'no-store',headers:{'X-FGO-Console':'1','Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const data=await r.json();if(!r.ok)throw Error(data.error||r.status);return data;
+}
+function clearFrame(){frameEpoch++;pointerStart=null;frame=null;if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=null;$('screen').hidden=true;$('screen').removeAttribute('src');$('frameInfo').textContent='尚未擷取'}
+const settingKeys=['teamIndex','repeat','appleKind','appleTotal'];
+const advancedKeys=['autoFormation','stopOnDefeated','stopOnKizunaReisou'];
+const advancedIdle=['loadAdvanced','saveAdvanced','advancedAction','runAdvanced','preset','readPreset','presetData','presetName','writePreset','forceRatio','resetRatio',...advancedKeys,'specialDrop'];
+function renderQueue(){const q=$('queueList'),previous=q.value;q.replaceChildren(...(state?.queue||[]).map((item,i)=>new Option((questLabels[item.quest]||item.quest)+' × '+item.times,String(i))));if(previous!==''&&Number(previous)<(state?.queue||[]).length)q.value=previous;}
+function showMode(){$('navPanel').hidden=$('mode').value!=='navigation';}
+function show(s){
+ if(!s.deviceAvailable||state?.device!==s.device||state?.manualReady!==s.manualReady)clearFrame();
+ if(s.settings&&(!state||s.running||state.running||JSON.stringify(state.settings)!==JSON.stringify(s.settings))){
+  for(const key of settingKeys)$(key).value=String(s.settings[key]);
+  $('mode').value=s.settings.mode;
+ }
+ if(s.advanced&&JSON.stringify(state?.advanced)!==JSON.stringify(s.advanced)){for(const k of advancedKeys)$(k).checked=s.advanced[k];$('specialDrop').value=String(s.advanced.specialDrop);}
+ const changedQueue=JSON.stringify(state?.queue)!==JSON.stringify(s.queue);state=s;if(changedQueue)renderQueue();$('queueWait').checked=s.queueWait??true;showMode();$('status').textContent=(s.deviceAvailable?'已連線：':'未連線 ')+(s.device||'')+' ／ '+s.state;
+ $('taskResult').textContent=s.taskResult?JSON.stringify(s.taskResult,null,2):'尚未執行';
+ $('logs').textContent=(s.logs||[]).join('\n');scheduleTaskPoll();
+}
+function buttons(){for(const id of ['scan','refresh'])$(id).disabled=busy||!ready;
+ $('connect').disabled=busy||!ready||!state||state.device!==null||!$('devices').value;
+ $('disconnect').disabled=busy||!ready||!state||state.device===null||state.running;
+ $('shot').disabled=busy||!ready||!state?.deviceAvailable;
+ for(const id of [...settingKeys,'mode','save','loadQuests','quest','times','addQuest','queueList','queueUp','queueDown','queueRemove','queueClear','queueWait'])$(id).disabled=busy||!ready||!state||state.running;
+ if($('mode').value==='navigation')$('repeat').disabled=true;
+ $('start').disabled=busy||!ready||!state?.deviceAvailable||state.running||!!pointerStart;
+ $('pause').disabled=busy||state?.state!=='running';
+ $('resume').disabled=busy||state?.state!=='paused';
+ $('stop').disabled=busy||!state?.running||state.state==='stopping';
+ $('takeover').disabled=busy||!['running','paused','pause_requested'].includes(state?.state);
+ $('release').disabled=busy||state?.state!=='manual_takeover';
+ $('errorShot').disabled=busy||!state?.taskResult?.errorScreenshotAvailable;
+ for(const id of advancedIdle)$(id).disabled=busy||!ready||!state||state.running;
+ for(const id of ['runAdvanced','forceRatio','resetRatio'])$(id).disabled=busy||!state?.deviceAvailable||state.running;
+ for(const id of ['stopAfter','stopAfterCount'])$(id).disabled=busy||!state?.running||!['main','classic'].includes(state.activeAction)||['manual_takeover','stopping'].includes(state.state);
+ $('sendKey').disabled=busy||!!autoCapturePending||!state?.manualReady||frame?.source!=='live'||!$('mappedKey').value;
+ $('downloadShot').disabled=busy||!blobUrl;
+}
+async function run(fn){if(busy)return;busy=true;actionEpoch++;buttons();$('message').textContent='';
+ try{await fn()}catch(e){$('message').textContent=e.message}finally{busy=false;buttons()}}
+async function scan(){const r=await api('devices');$('devices').replaceChildren(...r.devices.map(v=>new Option(v,v)))}
+$('login').onclick=()=>run(async()=>{clearFrame();ready=false;state=null;try{show(await api('status'));await scan();ready=true}catch(e){$('status').textContent='控制台連線失敗';throw e}schedulePoll();scheduleTaskPoll()});
+window.addEventListener('DOMContentLoaded',()=>$('login').onclick());
+$('scan').onclick=()=>run(scan);$('devices').onchange=buttons;
+$('refresh').onclick=()=>run(async()=>show(await api('status')));
+$('connect').onclick=()=>run(async()=>show(await api('connect','POST',{serial:$('devices').value})));
+$('disconnect').onclick=()=>run(async()=>show(await api('disconnect','POST',{})));
+async function capture(path='screenshot',epoch=actionEpoch){
+ if(autoCapturePending)await autoCapturePending.catch(()=>{});
+ if(epoch!==actionEpoch||(path==='screenshot'&&!state?.deviceAvailable))return;
+ const generation=frameEpoch;
+ const current=()=>epoch===actionEpoch&&generation===frameEpoch;
+ const r=await fetch('/api/'+path,{headers:{'X-FGO-Console':'1',Accept:path==='screenshot'?'image/jpeg':'image/png'},cache:'no-store'});
+ if(!current())return;
+ if(!r.ok){const error=(await r.json().catch(()=>null))?.error||r.status;if(current()){clearFrame();throw Error(error)}return}
+ const next={id:r.headers.get('X-Frame-Id'),width:Number(r.headers.get('X-Frame-Width')),height:Number(r.headers.get('X-Frame-Height')),source:r.headers.get('X-Frame-Source'),time:Number(r.headers.get('X-Frame-Time'))};
+ const blob=await r.blob();if(!current())return;next.extension=blob.type==='image/jpeg'?'jpg':'png';
+ if(blobUrl)URL.revokeObjectURL(blobUrl);
+ blobUrl=URL.createObjectURL(blob);frame=next;$('screen').src=blobUrl;$('screen').hidden=false;
+ $('frameInfo').textContent=next.width+' × '+next.height+' / '+(next.source==='live'?'即時':next.source==='error-cached'?'異常快取（可能較早）':'快取')+' / '+new Date(next.time*1000).toLocaleTimeString();
+}
+function cancelPoll(){if(pollTimer!==null)clearTimeout(pollTimer);pollTimer=null}
+function shouldPoll(){return pageActive&&$('auto').checked&&!document.hidden&&!!ready}
+function schedulePoll(){cancelPoll();if(shouldPoll())pollTimer=setTimeout(poll,2000)}
+async function poll(){cancelPoll();try{
+ if(!shouldPoll()||busy||pointerStart||autoCapturePending)return;
+ const epoch=actionEpoch;
+ autoCapturePending=capture('screenshot',epoch);buttons();
+ try{await autoCapturePending}catch(e){if(epoch===actionEpoch)$('message').textContent=e.message}
+ finally{autoCapturePending=null;buttons()}
+ }finally{schedulePoll()}}
+function cancelTaskPoll(){if(taskTimer!==null)clearTimeout(taskTimer);taskTimer=null}
+function scheduleTaskPoll(){cancelTaskPoll();if(pageActive&&!document.hidden&&ready&&state?.running)taskTimer=setTimeout(pollTask,2000)}
+async function pollTask(){cancelTaskPoll();try{
+ if(!pageActive||document.hidden||!ready||!state?.running||pointerStart||busy||statusPolling)return;
+ const epoch=actionEpoch;statusPolling=true;
+ try{const next=await api('status');if(epoch===actionEpoch&&!busy){show(next);buttons()}}
+ catch(e){if(epoch===actionEpoch&&!busy)$('message').textContent=e.message}
+ finally{statusPolling=false}
+ }finally{scheduleTaskPoll()}}
+function readSettings(){
+ const values={mode:$('mode').value||'manual'};
+ for(const key of settingKeys){const value=$(key).value;if(value==='')throw Error('請填寫所有任務設定');values[key]=Number(value)}
+ return values;
+}
+$('mode').onchange=()=>{showMode();buttons()};
+$('loadQuests').onclick=()=>run(async()=>{const r=await api('quests');questLabels=Object.fromEntries(r.quests.map(q=>[q.id,q.label]));$('quest').replaceChildren(...r.quests.map(q=>new Option(q.label,q.id)));renderQueue()});
+async function saveQueue(items){show(await api('queue','POST',{items,wait:$('queueWait').checked}));}
+$('addQuest').onclick=()=>run(async()=>{if(!$('quest').value||$('times').value==='')throw Error('請選擇關卡及次數');await saveQueue([...(state.queue||[]),{quest:$('quest').value,times:Number($('times').value)}])});
+for(const [id,step] of [['queueUp',-1],['queueDown',1],['queueRemove',0]])$(id).onclick=()=>run(async()=>{const items=[...(state.queue||[])],i=Number($('queueList').value);if($('queueList').value===''||!items[i])return;if(step===0)items.splice(i,1);else if(items[i+step])[items[i],items[i+step]]=[items[i+step],items[i]];await saveQueue(items);if(step&&items[i+step])$('queueList').value=String(i+step)});
+$('queueClear').onclick=()=>run(()=>saveQueue([]));$('queueWait').onchange=()=>run(()=>saveQueue(state.queue||[]));
+$('save').onclick=()=>run(async()=>show(await api('task/settings','POST',readSettings())));
+$('start').onclick=()=>run(async()=>{
+ const settings=readSettings();
+ if(settings.appleTotal>0&&!window.confirm('確定允許使用 '+settings.appleTotal+' 個所選 AP 回復道具？'))return;
+ show(await api('task/settings','POST',settings));clearFrame();show(await api('task/start','POST',{}));
+});
+for(const action of ['pause','resume','stop','takeover','release'])$(action).onclick=()=>run(async()=>{clearFrame();show(await api('task/'+action,'POST',{task_id:state.taskId}))});
+$('errorShot').onclick=()=>run(()=>capture('error-screenshot'));
+function readAdvanced(){const body=Object.fromEntries(advancedKeys.map(k=>[k,$(k).checked]));if($('specialDrop').value==='')throw Error('請填寫特殊掉落數');return {...body,specialDrop:Number($('specialDrop').value)};}
+async function loadAdvanced(){const r=await api('advanced');const selected=$('preset').value;$('preset').replaceChildren(...r.presets.map(n=>new Option(n,n)));if(r.presets.includes(selected))$('preset').value=selected;$('mappedKey').replaceChildren(...r.keys.map(k=>new Option(k.charCodeAt(0)>=32&&k.charCodeAt(0)<127?(k===' '?'Space':k):'VK '+k.charCodeAt(0).toString(16).toUpperCase(),k)));}
+$('loadAdvanced').onclick=()=>run(loadAdvanced);
+$('saveAdvanced').onclick=()=>run(async()=>show(await api('advanced','POST',readAdvanced())));
+$('stopAfter').onclick=()=>run(async()=>{const raw=$('stopAfterCount').value;if(raw==='')throw Error('請填寫剩餘戰鬥數');show(await api('advanced/stop-after','POST',{task_id:state.taskId,count:Number(raw)}))});
+$('runAdvanced').onclick=()=>run(async()=>{const action=$('advancedAction').value;if(!window.confirm('確定執行所選操作？部分功能會消耗遊戲資源或道具。'))return;const settings=readSettings();if(action==='classic'&&settings.appleTotal>0&&!window.confirm('確定允許使用 '+settings.appleTotal+' 個 AP 回復道具？'))return;show(await api('task/settings','POST',settings));show(await api('advanced','POST',readAdvanced()));clearFrame();show(await api('task/start','POST',{action,preset:$('preset').value||'DEFAULT'}))});
+$('readPreset').onclick=()=>run(async()=>{$('presetData').value=JSON.stringify((await api('advanced/preset?name='+encodeURIComponent($('preset').value))).data,null,2)});
+$('writePreset').onclick=()=>run(async()=>{if(!window.confirm('保存至現有 Teamup INI？同名預設將被更新。'))return;const name=$('presetName').value;await api('advanced/preset','POST',{name,data:JSON.parse($('presetData').value)});await loadAdvanced();$('preset').value=name;});
+for(const [id,action] of [['forceRatio','force'],['resetRatio','reset']])$(id).onclick=()=>run(async()=>{if(!window.confirm('確定變更 Android 顯示解析度？'))return;clearFrame();show(await api('advanced/ratio','POST',{action}))});
+$('mappedKey').onchange=buttons;$('sendKey').onclick=()=>run(async()=>{try{await api('advanced/key','POST',{frame_id:frame.id,key:$('mappedKey').value})}finally{clearFrame()}await capture()});
+$('downloadShot').onclick=()=>{if(!blobUrl)return;const a=document.createElement('a');a.href=blobUrl;a.download='fgo-screenshot.'+frame.extension;a.click()};
+function imagePoint(e){
+ if(!frame)return null;
+ const rect=$('screen').getBoundingClientRect();
+ const scale=Math.min(rect.width/frame.width,rect.height/frame.height);
+ if(!(scale>0))return null;
+ const x=(e.clientX-rect.left-(rect.width-frame.width*scale)/2)/scale;
+ const y=(e.clientY-rect.top-(rect.height-frame.height*scale)/2)/scale;
+ if(x<0||y<0||x>=frame.width||y>=frame.height)return null;
+ return [Math.floor(x),Math.floor(y)];
+}
+const screen=$('screen');
+screen.addEventListener('pointerdown',e=>{
+ if(busy||autoCapturePending||!state?.manualReady||frame?.source!=='live'||e.isPrimary===false||e.button!==0)return;
+ const start=imagePoint(e);if(!start)return;
+ pointerStart={id:e.pointerId,frame:frame.id,start,x:e.clientX,y:e.clientY};
+ screen.setPointerCapture(e.pointerId);e.preventDefault();
+});
+screen.addEventListener('pointerup',async e=>{
+ const p=pointerStart;if(!p||p.id!==e.pointerId)return;pointerStart=null;
+ if(busy||autoCapturePending||!state?.manualReady||frame?.id!==p.frame)return;
+ const end=imagePoint(e);if(!end)return;
+ e.preventDefault();
+ const swipe=Math.hypot(e.clientX-p.x,e.clientY-p.y)>=6&&(end[0]!==p.start[0]||end[1]!==p.start[1]);
+ await run(async()=>{
+  const payload={type:swipe?'swipe':'tap',frame_id:p.frame,start:p.start,...(swipe?{end}:{})};
+  try{await api('gesture','POST',payload)}catch(e){clearFrame();throw e}
+  clearFrame();await capture();
+  $('message').textContent='操作已送出';
+ });
+});
+screen.addEventListener('pointercancel',()=>{pointerStart=null});
+screen.addEventListener('lostpointercapture',()=>{pointerStart=null});
+$('shot').onclick=()=>run(capture);
+$('auto').onchange=schedulePoll;
+document.addEventListener('visibilitychange',()=>{schedulePoll();scheduleTaskPoll()});
+window.addEventListener('pagehide',()=>{pageActive=false;cancelPoll();cancelTaskPoll()});
+window.addEventListener('pageshow',()=>{pageActive=true;schedulePoll();scheduleTaskPoll()});
+</script></body></html>

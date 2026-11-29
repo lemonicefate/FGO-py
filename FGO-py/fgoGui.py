@@ -295,4 +295,6 @@ def main(config):
     app.installTranslator(translator)
     myWin=MainWindow(config)
     myWin.show()
+    if os.environ.get('FGO_REMOTE_WEB')=='1':
+        logger.warning('Legacy GUI Web bridge is disabled; use the Headless console instead')
     sys.exit(app.exec())
