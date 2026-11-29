@@ -16,6 +16,9 @@ parser.add_argument('-r','--readonly',help='Do not save configuration file on ex
 parser.add_argument('--no-color',help='Disable colored console output',action='store_true')
 arg=parser.parse_args()
 
+if arg.entrypoint=='web':
+    parser.error('Legacy Web mode is disabled for security. Use fgoHeadless.py or start.bat/start.sh instead.')
+
 if arg.no_color:os.environ['NO_COLOR']='1'
 
 from fgoLease import acquire

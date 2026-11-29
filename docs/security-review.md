@@ -13,7 +13,7 @@
 - Headless 綁定 IPv4 loopback，限制 Host、Origin、固定請求標記、請求大小；手勢與任務經控制器驗證。固定標記不是秘密或身分驗證，同主機程序屬信任邊界。
 - 遠端閘道預設停用，僅綁 loopback；需 Tailscale Serve 專用 app capability、明確 Host、Origin、路徑白名單及 JSON POST。只轉送固定 loopback 上游。不應使用 Funnel、直接 LAN 綁定或其他代理繞過授權。
 - Tailnet 全裝置授權不是最小權限；公開部署建議使用限制裝置及身分的政策。仍需在真正未授權裝置與非 Tailnet 網路實測拒絕連線。
-- 舊 GUI 橋接及上游舊 Web 入口不是本次推薦遠端路徑。原上游 Web 入口存在未驗證的網路暴露與不安全的設定解析；保留相容入口但不得將其部署到不受信任的網路。修補或停用列為正式發行前審查項目。
+- 舊 GUI 橋接不是推薦遠端路徑。原上游 Web 入口存在未驗證的網路暴露、不安全的設定解析及 HTTP 第三方腳本，因此已停用：CLI 拒絕啟動、直接呼叫 server main 拒絕監聽、WSGI 路由回應 410；歷史原始碼保留，設定解析亦改為 literal_eval。舊 Docker Web 範例不再適用，請遷移至 Headless。
 - 新版控制台未設任意命令執行或檔案上傳 API；此結論限已審視的控制路徑，不表示無其他可利用缺陷。
 
 ## 依賴掃描（2026-11-29）
@@ -28,11 +28,17 @@
 
 OpenCV 的兩個套件公告對應同一 libwebp 漏洞；修補版本從 4.8.1.78 起。Airtest 1.3.2 目前限制 contrib 版至 4.6.0.66，不應直接覆寫解析限制或混裝不同版本。現有正常截圖路徑不提供任意網路影像上傳功能，但不能因此宣稱漏洞不可利用；不要載入來源不可信的圖片。正式發行前應驗證安全版本、單一 cv2 供應來源及 Windows／Linux／實機相容性，或明確記錄剩餘風險的接受決策。
 
+### OpenCV 相容性實驗（2026-11-29）
+
+- 最新 Airtest 1.4.3 的 PyPI metadata 仍將 OpenCV contrib 上限設為 4.6.0.66；pponnxcr 2.1 另要求 opencv-python。單純升級 Airtest 無法解除限制。
+- 獨立 Windows 測試環境以明確的實驗性 resolver metadata 調整，僅安裝 opencv-contrib-python 4.11.0.86，保留 NumPy 1.26.3 與 Airtest 1.3.2。OpenCV、Airtest、OCR 套件均可匯入，61 項 Python 回歸通過；查詢 OSV 時該 OpenCV 版本無命中。
+- 原始 wheel metadata 的 uv pip check 仍回報兩項不相容（Airtest 版本上限、pponnxcr 要求另一發行套件）。這不是正式受支援的相依組合。PR 的正式 lockfile 暫未變更，實機及 Linux 候選環境尚需驗證。應經上游修正、受維護的相依補丁，或明確接受有文件紀錄的相依覆寫，再決定採用方式。
+
 掃描不涵蓋原生系統函式庫、未鎖定工具、所有間接二進位組件與未知漏洞。
 
 ## 合併門檻
 
 - 公開差異與提交歷史須通過隱私／密鑰檢查。
 - Windows 與 Linux CI 通過；獨立審查重大問題處理完畢。
-- 舊 Web 路徑及 OpenCV 風險需處置或明確接受，方可正式發行；不得將 Draft PR 當成安全認證。
+- 舊 Web 路徑已停用；OpenCV 風險仍須處置或明確接受，方可正式發行；不得將 Draft PR 當成安全認證。
 - 其餘待驗收項目參見 README 及平台驗收文件。

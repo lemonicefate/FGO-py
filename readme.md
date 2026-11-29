@@ -53,7 +53,7 @@ sh start.sh
 
 ## 遠端操作與安全
 
-新版 Headless 控制台僅監聽 IPv4 loopback。本機免金鑰設計信任同一主機的程序，固定請求標記不是身分驗證。請勿直接對 LAN 或網際網路開放控制台，也不要將上游舊版 Web 模式視為安全的遠端入口。
+新版 Headless 控制台僅監聽 IPv4 loopback。本機免金鑰設計信任同一主機的程序，固定請求標記不是身分驗證。請勿直接對 LAN 或網際網路開放控制台。上游舊版 `fgo.py web` 因未驗證的網路入口及不安全的設定解析已停用；請改用 `fgoHeadless.py` 或 `start.bat`／`start.sh`。舊 Docker Web 範例不再適用，GUI、CLI 與選配 GUI 橋接不變。
 
 選配遠端操作請使用 [Tailscale 授權閘道說明](docs/web-ui-tailnet-access.md)，設定自己的裝置授權及專用 capability；建議採最小權限，不開啟 Funnel。勿公開設定檔、裝置序號、遊戲截圖、私人日誌或網路資訊。
 
