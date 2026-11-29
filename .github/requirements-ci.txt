@@ -1,4 +1,4 @@
-# uv 0.7.17: official PyPI wheels for CI on x86-64 Linux and Windows.
-uv==0.7.17 \
-    --hash=sha256:17def57d55372556a72e5a274d440dff3cc7030a1c6fb389c356484d5d78ad51 \
-    --hash=sha256:9c0a76fc1ccbf79c4902488c551bc47cad4a4121977a68ed54807c5e51f5e9f2
+# uv 0.13.10: official PyPI wheels for CI on x86-64 Linux and Windows.
+uv==0.13.10 \
+    --hash=sha256:7cc9c41b43d583e34c781fd3446405b06e9c5fa2db468ce2a534d353db6429e5 \
+    --hash=sha256:d87b9cf8165f2b3cc596e856b5bf794da9cfad6d1b110ca9d87eed42a15b3684

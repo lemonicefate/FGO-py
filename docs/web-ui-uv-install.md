@@ -10,7 +10,7 @@ Windows x86-64 與 Linux x86-64，共用 `pyproject.toml` 和 `uv.lock`。
 ## 第一次安裝
 
 先依 [uv 官方安裝說明](https://docs.astral.sh/uv/getting-started/installation/) 安裝 uv，
-並確認 `uv --version` 可執行。本次 lockfile 使用 uv 0.7.17 產生及測試。
+並確認 `uv --version` 可執行。原 lockfile 使用 uv 0.7.17 產生；因該版本有已知安全公告，請使用 CI 鎖定的 uv 0.13.10 或後續經驗證的修補版本。CI 安裝檔及雜湊見 `.github/requirements-ci.txt`。
 uv 管理 Python 3.11 及專案 .venv，不需要更換系統 Python。
 
 Windows：解壓縮專案，執行 install.bat；成功後雙擊 start.bat。
