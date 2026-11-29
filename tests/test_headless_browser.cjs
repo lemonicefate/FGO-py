@@ -9,7 +9,7 @@ const html = fs.readFileSync(path.join(__dirname, '../FGO-py/fgoHeadless.html'),
 function browser() {
   const elements = new Map(), timers = new Map(), listeners = new Map(), events = [], delays = new Map();
   async function delay(url) {const gate=delays.get(url);if(gate){delays.delete(url);await gate;}}
-  let id = 0, connected = false, captureCount = 0, running = false, paused = false;
+  let id = 0, connected = false, captureCount = 0, running = false, paused = false, screenshotFailure = false;
   let settings={mode:'manual',teamIndex:0,repeat:1,appleKind:0,appleTotal:0};
   let taskResult=null, takeover=false, queue=[], queueWait=true, activeAction=null;
   let advanced={autoFormation:false,stopOnDefeated:true,stopOnKizunaReisou:true,specialDrop:0};
@@ -40,6 +40,7 @@ function browser() {
       if (url.endsWith('/screenshot')) {
         assert.equal(opts.headers.Accept, 'image/jpeg');
         captureCount++;
+        if (screenshotFailure) {screenshotFailure=false;return {ok:false,status:502,json:async()=>{throw new SyntaxError('not JSON')}};}
         const headers = {'X-Frame-Id': String(captureCount), 'X-Frame-Width': '1280', 'X-Frame-Height': '720',
           'X-Frame-Source': 'live', 'X-Frame-Time': '1700000000'};
         await delay(url);
@@ -66,11 +67,28 @@ function browser() {
   };
   vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], sandbox);
   return {element, timers, listeners, document, events, gestures, get count() {return captureCount},
+    failNextScreenshot() {screenshotFailure=true;},
     deferNext(url) {let resolve;const gate=new Promise(r=>{resolve=r});delays.set(url,gate);return resolve;},
     async fireTimer(index=0) {const entry = Array.from(timers.entries())[index]; assert.ok(entry); timers.delete(entry[0]); await entry[1]()},
     async login() {await listeners.get('DOMContentLoaded')(); await element('connect').onclick()},
   };
 }
+
+test('non-JSON screenshot error invalidates previous live frame', async () => {
+  const b=browser();await b.login();await b.element('shot').onclick();
+  assert.equal(b.element('screen').hidden,false);
+  b.failNextScreenshot();await b.element('shot').onclick();
+  assert.equal(b.element('screen').hidden,true);
+  assert.match(b.element('message').textContent,/502/);
+});
+
+test('blank stop-after does not cancel existing stop condition', async () => {
+  const b=browser();await b.login();await b.element('start').onclick();
+  b.element('stopAfterCount').value='';await b.element('stopAfter').onclick();
+  assert.ok(!b.events.includes('/api/advanced/stop-after'));
+  b.element('stopAfterCount').value='0';await b.element('stopAfter').onclick();
+  assert.ok(b.events.includes('/api/advanced/stop-after')); // explicit zero still cancels
+});
 
 test('manual default, one request per explicit refresh, auto poll pauses when hidden or closed', async () => {
   assert.doesNotMatch(html.match(/<input id="auto"[^>]*>/)[0], /checked/);

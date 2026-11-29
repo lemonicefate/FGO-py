@@ -127,6 +127,33 @@ class ConsoleTests(unittest.TestCase):
         self.client = create_app(self.controller).test_client()
         self.auth = {'X-FGO-Console': '1'}
 
+    def test_completed_task_rejects_late_controls_while_worker_exits(self):
+        from unittest.mock import Mock
+        self.client.post('/api/connect', headers=self.auth, json={'serial': 'fixture-1'})
+        self.controller.worker = Mock()
+        self.controller.worker.is_alive.return_value = True
+        self.controller.task_id = 'finished-task'
+        self.controller.active_action = 'main'
+        self.controller.task_result = {'outcome': 'completed'}
+        self.adapter.pause_task = Mock()
+        self.adapter.stop_task = Mock()
+        self.adapter.stop_after = Mock()
+        for action in ('pause', 'takeover', 'stop', 'resume', 'release'):
+            reply = self.client.post('/api/task/' + action, headers=self.auth,
+                                     json={'task_id': 'finished-task'})
+            self.assertEqual(reply.status_code, 409, action)
+            self.assertEqual(reply.json['error'], 'stale_task')
+        reply = self.client.post('/api/advanced/stop-after', headers=self.auth,
+                                 json={'task_id': 'finished-task', 'count': 1})
+        self.assertEqual(reply.status_code, 409)
+        self.assertEqual(reply.json['error'], 'stale_task')
+        state = self.client.get('/api/status', headers=self.auth).json
+        self.assertFalse(state['running'])
+        self.assertEqual(state['state'], 'idle')
+        self.adapter.pause_task.assert_not_called()
+        self.adapter.stop_task.assert_not_called()
+        self.adapter.stop_after.assert_not_called()
+
     def test_authorized_device_selection_and_disconnect(self):
         self.assertEqual(self.client.get('/').status_code, 200)
         self.assertEqual(self.client.get('/api/devices').status_code, 403)
