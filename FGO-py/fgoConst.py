@@ -3,6 +3,7 @@ CONFIG={
 'runOnce':'',
 'device':'',
 'teamIndex':0,
+'headless':{'repeat':1,'appleKind':0,'appleTotal':0},
 'farming':False,
 'stopOnDefeated':True,
 'stopOnKizunaReisou':True,
@@ -25,6 +26,7 @@ PACKAGE_TO_REGION={
 'com.bilibili.fatego':'CN',
 'com.aniplex.fategrandorder':'JP',
 'com.aniplex.fategrandorder.en':'NA',
-'com.xiaomeng.fategrandorder':'TW', 
+'com.xiaomeng.fategrandorder':'TW',
+'com.komoe.fgomycard':'TW',
 'com.aniplex.fategrandorder.kr':'KR',
 }

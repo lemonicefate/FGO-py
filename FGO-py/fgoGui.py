@@ -295,4 +295,9 @@ def main(config):
     app.installTranslator(translator)
     myWin=MainWindow(config)
     myWin.show()
+    if os.environ.get('FGO_REMOTE_WEB')=='1':
+        try:
+            from fgoRemoteWeb import start
+            start(myWin)
+        except Exception as exc:logger.exception(exc)
     sys.exit(app.exec())

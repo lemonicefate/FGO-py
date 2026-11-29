@@ -10,15 +10,24 @@ class Schedule:
     def reset(self):
         self.__stopMsg=''
         self.__pauseFlag=False
+        self._paused_at_checkpoint=False
         self.__stopLaterCount=0
     def stop(self,msg='Stopped'):self.__stopMsg=msg
     def checkStop(self):
         if self.__stopMsg:raise ScriptStop(self.__stopMsg)
     def pause(self):self.__pauseFlag=not self.__pauseFlag
     def checkSuspend(self):
-        while self.__pauseFlag:
-            self.checkStop()
-            time.sleep(.07)
+        if self.__pauseFlag:
+            self._paused_at_checkpoint = True
+            try:
+                while self.__pauseFlag:
+                    self.checkStop()
+                    time.sleep(.07)
+            finally:
+                self._paused_at_checkpoint = False
+    @property
+    def paused_at_checkpoint(self):
+        return getattr(self, '_paused_at_checkpoint', False)
     def stopLater(self,count=0):self.__stopLaterCount=count
     def checkStopLater(self):
         self.__stopLaterCount-=1

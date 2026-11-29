@@ -1,0 +1,38 @@
+# MVP 公開前資安審查
+
+範圍：新版 Headless 控制台、Tailscale 閘道、舊 GUI 橋接、依賴鎖定及本次公開差異。不包含完整上游、作業系統、Android、Tailscale 服務或第三方套件源碼審計。本文件不是安全保證。
+
+## 公開差異與隱私
+
+- 開發歷史含本機環境細節，因此不直接推送開發整合分支；公開分支以現有 fork master 為唯一父提交，整理經清理的最終差異。
+- 本機部署路徑、實際 Tailnet 網域與裝置資訊不進入公開差異；設定範本維持占位符，實際配置與日誌不得提交。
+- 保留上游 LICENSE 與第三方素材權利聲明，不新增遊戲截圖或素材。
+
+## 控制介面安全邊界
+
+- Headless 綁定 IPv4 loopback，限制 Host、Origin、固定請求標記、請求大小；手勢與任務經控制器驗證。固定標記不是秘密或身分驗證，同主機程序屬信任邊界。
+- 遠端閘道預設停用，僅綁 loopback；需 Tailscale Serve 專用 app capability、明確 Host、Origin、路徑白名單及 JSON POST。只轉送固定 loopback 上游。不應使用 Funnel、直接 LAN 綁定或其他代理繞過授權。
+- Tailnet 全裝置授權不是最小權限；公開部署建議使用限制裝置及身分的政策。仍需在真正未授權裝置與非 Tailnet 網路實測拒絕連線。
+- 舊 GUI 橋接及上游舊 Web 入口不是本次推薦遠端路徑。原上游 Web 入口存在未驗證的網路暴露與不安全的設定解析；保留相容入口但不得將其部署到不受信任的網路。修補或停用列為正式發行前審查項目。
+- 新版控制台未設任意命令執行或檔案上傳 API；此結論限已審視的控制路徑，不表示無其他可利用缺陷。
+
+## 依賴掃描（2026-11-29）
+
+以 OSV PyPI batch 查詢 `uv.lock` 中 72 組公開套件名稱／版本。最初有 3 組命中：
+
+| 套件 | 版本 | Advisory | 處置 |
+|---|---|---|---|
+| opencv-python | 4.6.0.66 | [GHSA-qr4w-53vh-m672](https://github.com/advisories/GHSA-qr4w-53vh-m672) | 待解決 |
+| opencv-contrib-python | 4.6.0.66 | [GHSA-cxjf-x6jp-p7mc](https://github.com/advisories/GHSA-cxjf-x6jp-p7mc) | 待解決 |
+| tqdm | 4.66.1 | [GHSA-g7vv-2v7x-gj9p](https://osv.dev/vulnerability/GHSA-g7vv-2v7x-gj9p) | 已更新至 4.66.3 |
+
+OpenCV 的兩個套件公告對應同一 libwebp 漏洞；修補版本從 4.8.1.78 起。Airtest 1.3.2 目前限制 contrib 版至 4.6.0.66，不應直接覆寫解析限制或混裝不同版本。現有正常截圖路徑不提供任意網路影像上傳功能，但不能因此宣稱漏洞不可利用；不要載入來源不可信的圖片。正式發行前應驗證安全版本、單一 cv2 供應來源及 Windows／Linux／實機相容性，或明確記錄剩餘風險的接受決策。
+
+掃描不涵蓋原生系統函式庫、未鎖定工具、所有間接二進位組件與未知漏洞。
+
+## 合併門檻
+
+- 公開差異與提交歷史須通過隱私／密鑰檢查。
+- Windows 與 Linux CI 通過；獨立審查重大問題處理完畢。
+- 舊 Web 路徑及 OpenCV 風險需處置或明確接受，方可正式發行；不得將 Draft PR 當成安全認證。
+- 其餘待驗收項目參見 README 及平台驗收文件。
