@@ -20,12 +20,14 @@
 - [x] 選配 Tailscale HTTPS 授權閘道（不啟用 Funnel）
 - [x] Windows 登入啟動器、Linux systemd 使用者服務部署說明
 - [x] uv / Python 3.11 跨平台鎖定依賴與安裝腳本
+- [x] CI Actions 完整 SHA、uv 0.13.10 wheel 雜湊驗證、封存不受支援的舊手動 workflow
 - [x] 台服 MyCard Android 套件辨識
 - [x] Windows MuMu 與 Linux Xperia XZ3 單場自動戰鬥實機驗收（XZ3 使用手動設定的 16:9）
 - [ ] 自動偵測畫面比例，必要時套用上游 16:9 適配
 - [ ] 任務前自動喚醒、結束後恢復自然休眠及異常復原
 - [ ] 補齊實機關卡導航、拖曳位移、停止／重啟與失敗情境驗收
-- [ ] Windows / Linux 真實重新開機及遠端未授權裝置負向驗收
+- [x] Linux FGO 閘道：Tailnet 內缺少專屬 capability 的裝置 IPv4 實際拒絕驗收（200 → 403 → 200，政策已還原）
+- [ ] Windows / Linux 真實重新開機、Windows 閘道未授權裝置與 IPv6 實際負向驗收
 - [ ] 評估獨立 OCR 分支的影像 fallback
 - [x] 單一修補版 OpenCV 4.11.0.86 候選環境完成 Windows／Linux 單場戰鬥及 CI 驗收
 - [ ] 追蹤 Airtest／pponnxcr 上游相依宣告，移除暫時性覆寫
@@ -35,7 +37,7 @@
 
 ## 快速開始
 
-支援的開發及驗收環境為 Windows x86-64、Linux x86-64、Python 3.11。先依 [uv 官方文件](https://docs.astral.sh/uv/getting-started/installation/) 安裝 uv，並準備已獲本人授權的 ADB 裝置。
+支援的開發及驗收環境為 Windows x86-64、Linux x86-64、Python 3.11。先依 [uv 官方文件](https://docs.astral.sh/uv/getting-started/installation/) 安裝經驗證的 uv 0.13.10 或後續修補版本，並準備已獲本人授權的 ADB 裝置。
 
 ### Windows
 
