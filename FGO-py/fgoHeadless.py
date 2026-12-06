@@ -31,6 +31,7 @@ class Frame:
     geometry: object = None
     expires_at: float = 0
     owner: object = None
+    small_preview: bool = False
 
 
 class RecentLog(logging.Handler):
@@ -282,6 +283,17 @@ class Controller:
             self.unlock_mode = body['enabled']
             return self.status()
 
+    def unlock_keepalive(self):
+        with self.lock:
+            if not self.unlock_mode or self.running:
+                raise ConsoleError('unlock_mode_inactive')
+            if not self.status()['deviceAvailable']:
+                raise ConsoleError('device_unavailable', 503)
+            try:
+                return {'pinReady': self.adapter.keep_unlock_awake()}
+            except Exception:
+                raise ConsoleError('unlock_keepalive_failed', 503) from None
+
     def start(self, body=None):
         if not self.lock.acquire(blocking=False):
             raise ConsoleError('controller_busy')
@@ -459,7 +471,8 @@ class Controller:
                     self.frame = None
                     raise ConsoleError('geometry_changed', 409)
                 self.frame = Frame(data, width, height, time.time(), uuid4().hex, 'live',
-                                   geometry, time.monotonic() + 30, self.frame_owner())
+                                   geometry, time.monotonic() + 30, self.frame_owner(),
+                                   small_preview=self.unlock_mode)
                 return self.frame
             except ConsoleError:
                 raise
@@ -579,7 +592,11 @@ def create_app(controller):
             import numpy as np
             decoded = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
             if decoded is not None:
-                ok, encoded = cv2.imencode('.jpg', decoded, [cv2.IMWRITE_JPEG_QUALITY, 90])
+                if frame.small_preview:
+                    scale = min(1, 960 / max(decoded.shape[:2]))
+                    if scale < 1:
+                        decoded = cv2.resize(decoded, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+                ok, encoded = cv2.imencode('.jpg', decoded, [cv2.IMWRITE_JPEG_QUALITY, 75 if frame.small_preview else 90])
                 if ok:
                     data, mimetype = encoded.tobytes(), 'image/jpeg'
         return Response(data, mimetype=mimetype, headers={
@@ -664,6 +681,10 @@ def create_app(controller):
     def unlock_mode():
         return jsonify(controller.set_unlock_mode(request.get_json(silent=True)))
 
+    @app.post('/api/unlock-keepalive')
+    def unlock_keepalive():
+        return jsonify(controller.unlock_keepalive())
+
     @app.post('/api/connect')
     def connect():
         body = request.get_json(silent=True)
@@ -729,16 +750,19 @@ class AndroidAdapter:
             time.sleep(1)
             policy = self.unlock_adb('shell', 'dumpsys', 'window', 'policy')
             if b'showing=true' in policy:
-                ui = self.unlock_adb('shell', 'dumpsys', 'activity', 'service', 'com.android.systemui')
-                if b'bouncerShowing: true' not in ui:
-                    import struct
-                    data = self.unlock_adb('exec-out', 'screencap', '-p')
-                    if data.startswith(b'\x89PNG\r\n\x1a\n'):
-                        width, height = struct.unpack('>II', data[16:24])
-                        if height > width:
-                            self.unlock_adb('shell', 'input', 'swipe', str(width//2), str(height*55//64), str(width//2), str(height*5//32), '350')
-                            time.sleep(1)
+                if not self.pin_ready():
+                    self.unlock_adb('shell', 'input', 'keyevent', 'KEYCODE_MENU')
+                    time.sleep(1)
         self.unlock_mode = enabled
+
+    def pin_ready(self):
+        return b'bouncerShowing: true' in self.unlock_adb('shell', 'dumpsys', 'activity', 'service', 'com.android.systemui')
+
+    def keep_unlock_awake(self):
+        if not self.unlock_mode or not self.pin_ready():
+            return False
+        self.unlock_adb('shell', 'input', 'keyevent', 'KEYCODE_SHIFT_LEFT')
+        return True
 
     def screenshot(self):
         if self.unlock_mode:
