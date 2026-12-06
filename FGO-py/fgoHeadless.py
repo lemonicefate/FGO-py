@@ -726,6 +726,18 @@ class AndroidAdapter:
     def set_unlock_mode(self, enabled):
         if enabled:
             self.unlock_adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
+            time.sleep(1)
+            policy = self.unlock_adb('shell', 'dumpsys', 'window', 'policy')
+            if b'showing=true' in policy:
+                ui = self.unlock_adb('shell', 'dumpsys', 'activity', 'service', 'com.android.systemui')
+                if b'bouncerShowing: true' not in ui:
+                    import struct
+                    data = self.unlock_adb('exec-out', 'screencap', '-p')
+                    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+                        width, height = struct.unpack('>II', data[16:24])
+                        if height > width:
+                            self.unlock_adb('shell', 'input', 'swipe', str(width//2), str(height*55//64), str(width//2), str(height*5//32), '350')
+                            time.sleep(1)
         self.unlock_mode = enabled
 
     def screenshot(self):

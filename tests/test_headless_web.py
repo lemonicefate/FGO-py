@@ -95,6 +95,17 @@ class FakeAdapter:
 
 
 class EnumerationTests(unittest.TestCase):
+    def test_unlock_wakes_and_swipes_only_on_lock_screen(self):
+        from unittest.mock import Mock, patch
+        from fgoHeadless import AndroidAdapter
+        import struct
+        adapter = AndroidAdapter()
+        adapter.unlock_adb = Mock(side_effect=[b'', b'showing=true', b'bouncerShowing: false', b'\x89PNG\r\n\x1a\n'+b'\0'*8+struct.pack('>II',1440,2560), b''])
+        with patch('fgoHeadless.time.sleep'):
+            adapter.set_unlock_mode(True)
+        adapter.unlock_adb.assert_any_call('shell','input','swipe','720','2200','720','400','350')
+        self.assertTrue(adapter.unlock_mode)
+
     def test_reuses_client_but_never_caches_device_list(self):
         from unittest.mock import Mock, patch
         from types import SimpleNamespace
