@@ -13,7 +13,7 @@ class StageNumberParsingTests(unittest.TestCase):
                 self.assertEqual(parseStageNumber(raw), expected)
 
     def test_one_like_ocr_glyphs(self):
-        for raw, expected in [('I', 1), ('i', 1), ('l', 1), ('|', 1), ('I2', 12), ('2I', 21)]:
+        for raw, expected in [('I', 1), ('i', 1), ('r', 1), ('l', 1), ('|', 1), ('I2', 12), ('2I', 21)]:
             with self.subTest(raw=raw):
                 self.assertEqual(parseStageNumber(raw), expected)
 
