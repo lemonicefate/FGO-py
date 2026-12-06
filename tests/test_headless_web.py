@@ -95,16 +95,29 @@ class FakeAdapter:
 
 
 class EnumerationTests(unittest.TestCase):
-    def test_unlock_wakes_and_swipes_only_on_lock_screen(self):
+    def test_unlock_wakes_and_opens_lock_screen_without_screenshot(self):
         from unittest.mock import Mock, patch
         from fgoHeadless import AndroidAdapter
-        import struct
         adapter = AndroidAdapter()
-        adapter.unlock_adb = Mock(side_effect=[b'', b'showing=true', b'bouncerShowing: false', b'\x89PNG\r\n\x1a\n'+b'\0'*8+struct.pack('>II',1440,2560), b''])
+        adapter.unlock_adb = Mock(side_effect=[b'', b'showing=true', b'bouncerShowing: false', b''])
         with patch('fgoHeadless.time.sleep'):
             adapter.set_unlock_mode(True)
-        adapter.unlock_adb.assert_any_call('shell','input','swipe','720','2200','720','400','350')
+        adapter.unlock_adb.assert_any_call('shell','input','keyevent','KEYCODE_MENU')
         self.assertTrue(adapter.unlock_mode)
+
+    def test_keepalive_does_not_send_keys_after_unlock(self):
+        from unittest.mock import Mock
+        from fgoHeadless import AndroidAdapter
+        adapter = AndroidAdapter()
+        adapter.unlock_adb = Mock()
+        self.assertFalse(adapter.keep_unlock_awake())
+        adapter.unlock_adb.assert_not_called()
+        adapter.unlock_mode = True
+        adapter.unlock_adb.side_effect = [b'bouncerShowing: true', b'', b'bouncerShowing: false']
+        self.assertTrue(adapter.keep_unlock_awake())
+        self.assertFalse(adapter.keep_unlock_awake())
+        self.assertEqual(adapter.unlock_adb.call_count, 3)
+        adapter.unlock_adb.assert_any_call('shell','input','keyevent','KEYCODE_SHIFT_LEFT')
 
     def test_reuses_client_but_never_caches_device_list(self):
         from unittest.mock import Mock, patch
@@ -268,6 +281,26 @@ class ConsoleTests(unittest.TestCase):
             self.assertEqual(original.mimetype, 'image/png')
             self.assertEqual(original.data, png.tobytes())
 
+    def test_unlock_preview_is_small_but_touch_coordinates_remain_native(self):
+        import cv2
+        import numpy as np
+        from unittest.mock import Mock, patch
+        im = np.zeros((2560, 1440, 3), dtype=np.uint8)
+        ok, png = cv2.imencode('.png', im)
+        self.assertTrue(ok)
+        self.connect_and_capture()
+        self.adapter.set_unlock_mode = Mock()
+        self.client.post('/api/unlock-mode', headers=self.auth, json={'enabled':True})
+        with patch.object(self.adapter, 'screenshot', return_value=(png.tobytes(), 1440, 2560)):
+            preview = self.client.get('/api/screenshot', headers={**self.auth, 'Accept':'image/jpeg'})
+            decoded = cv2.imdecode(np.frombuffer(preview.data, np.uint8), cv2.IMREAD_COLOR)
+            self.assertEqual(decoded.shape[:2], (960, 540))
+            self.assertEqual(preview.headers['X-Frame-Width'], '1440')
+            self.assertEqual(preview.headers['X-Frame-Height'], '2560')
+            body = {'type':'tap', 'frame_id':preview.headers['X-Frame-Id'], 'start':[1000,2000]}
+            self.assertEqual(self.client.post('/api/gesture', headers=self.auth, json=body).status_code, 200)
+            self.assertEqual(self.adapter.gestures[-1], ('tap', (1000,2000)))
+
     def test_jpeg_cached_preview_and_lossless_error_response(self):
         import cv2
         import numpy as np
@@ -294,6 +327,22 @@ class ConsoleTests(unittest.TestCase):
     def connect_and_capture(self):
         self.client.post('/api/connect', headers=self.auth, json={'serial': 'fixture-1'})
         return self.client.get('/api/screenshot', headers=self.auth).headers['X-Frame-Id']
+
+    def test_unlock_keepalive_is_only_available_in_unlock_mode(self):
+        from unittest.mock import Mock
+        self.connect_and_capture()
+        self.adapter.set_unlock_mode = Mock()
+        self.adapter.keep_unlock_awake = Mock(return_value=True)
+        url = '/api/unlock-keepalive'
+        self.assertEqual(self.client.post(url, headers=self.auth, json={}).status_code, 409)
+        self.adapter.keep_unlock_awake.assert_not_called()
+        self.client.post('/api/unlock-mode', headers=self.auth, json={'enabled': True})
+        response = self.client.post(url, headers=self.auth, json={})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json['pinReady'])
+        self.adapter.keep_unlock_awake.assert_called_once_with()
+        self.client.post('/api/unlock-mode', headers=self.auth, json={'enabled': False})
+        self.assertEqual(self.client.post(url, headers=self.auth, json={}).status_code, 409)
 
     def test_manual_unlock_roundtrip(self):
         from unittest.mock import Mock

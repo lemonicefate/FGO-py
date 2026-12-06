@@ -83,6 +83,7 @@ a{color:var(--secondary);text-underline-offset:3px;white-space:nowrap}
 <script>
 let ready=false,busy=false,state=null,frame=null,blobUrl=null,pollTimer=null,pageActive=true,pointerStart=null,taskTimer=null,questLabels={};
 let actionEpoch=0,frameEpoch=0,statusPolling=false,autoCapturePending=null;
+let unlockTimer=null,unlockPending=false;
 const $=id=>document.getElementById(id);
 async function api(path,method='GET',body){
  const r=await fetch('/api/'+path,{method,cache:'no-store',headers:{'X-FGO-Console':'1','Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -104,7 +105,7 @@ function show(s){
  if(s.advanced&&JSON.stringify(state?.advanced)!==JSON.stringify(s.advanced)){for(const k of advancedKeys)$(k).checked=s.advanced[k];$('specialDrop').value=String(s.advanced.specialDrop);}
  const changedQueue=JSON.stringify(state?.queue)!==JSON.stringify(s.queue);state=s;if(changedQueue)renderQueue();$('queueWait').checked=s.queueWait??true;showMode();$('status').textContent=(s.deviceAvailable?'已連線：':'未連線 ')+(s.device||'')+' ／ '+s.state;
  $('taskResult').textContent=s.taskResult?JSON.stringify(s.taskResult,null,2):'尚未執行';
- $('logs').textContent=(s.logs||[]).join('\n');scheduleTaskPoll();
+ $('logs').textContent=(s.logs||[]).join('\n');scheduleTaskPoll();scheduleUnlockPoll();
 }
 function buttons(){for(const id of ['scan','refresh'])$(id).disabled=busy||!ready;
  $('connect').disabled=busy||!ready||!state||state.device!==null||!$('devices').value;
@@ -130,7 +131,7 @@ function buttons(){for(const id of ['scan','refresh'])$(id).disabled=busy||!read
 async function run(fn){if(busy)return;busy=true;actionEpoch++;buttons();$('message').textContent='';
  try{await fn()}catch(e){$('message').textContent=e.message}finally{busy=false;buttons()}}
 async function scan(){const r=await api('devices');$('devices').replaceChildren(...r.devices.map(v=>new Option(v,v)))}
-$('login').onclick=()=>run(async()=>{clearFrame();ready=false;state=null;try{show(await api('status'));await scan();ready=true}catch(e){$('status').textContent='控制台連線失敗';throw e}schedulePoll();scheduleTaskPoll()});
+$('login').onclick=()=>run(async()=>{clearFrame();ready=false;state=null;try{show(await api('status'));await scan();ready=true}catch(e){$('status').textContent='控制台連線失敗';throw e}schedulePoll();scheduleTaskPoll();scheduleUnlockPoll()});
 window.addEventListener('DOMContentLoaded',()=>$('login').onclick());
 $('scan').onclick=()=>run(scan);$('devices').onchange=buttons;
 $('refresh').onclick=()=>run(async()=>show(await api('status')));
@@ -142,7 +143,7 @@ async function capture(path='screenshot',epoch=actionEpoch){
  if(epoch!==actionEpoch||(path==='screenshot'&&!state?.deviceAvailable))return;
  const generation=frameEpoch;
  const current=()=>epoch===actionEpoch&&generation===frameEpoch;
- const r=await fetch('/api/'+path,{headers:{'X-FGO-Console':'1',Accept:path==='screenshot'&&!state?.unlockMode?'image/jpeg':'image/png'},cache:'no-store'});
+ const r=await fetch('/api/'+path,{headers:{'X-FGO-Console':'1',Accept:path==='screenshot'?'image/jpeg':'image/png'},cache:'no-store'});
  if(!current())return;
  if(!r.ok){const error=(await r.json().catch(()=>null))?.error||r.status;if(current()){clearFrame();throw Error(error)}return}
  const next={id:r.headers.get('X-Frame-Id'),width:Number(r.headers.get('X-Frame-Width')),height:Number(r.headers.get('X-Frame-Height')),source:r.headers.get('X-Frame-Source'),time:Number(r.headers.get('X-Frame-Time'))};
@@ -161,6 +162,14 @@ async function poll(){cancelPoll();try{
  try{await autoCapturePending}catch(e){if(epoch===actionEpoch)$('message').textContent=e.message}
  finally{autoCapturePending=null;buttons()}
  }finally{schedulePoll()}}
+function cancelUnlockPoll(){if(unlockTimer!==null)clearTimeout(unlockTimer);unlockTimer=null}
+function scheduleUnlockPoll(){cancelUnlockPoll();if(pageActive&&!document.hidden&&ready&&state?.unlockMode&&state?.deviceAvailable&&!unlockPending)unlockTimer=setTimeout(pollUnlock,2000)}
+async function pollUnlock(){
+ cancelUnlockPoll();if(!pageActive||document.hidden||!ready||!state?.unlockMode||!state?.deviceAvailable||unlockPending)return;
+ unlockPending=true;let keep=false;
+ try{keep=(await api('unlock-keepalive','POST',{})).pinReady}catch(e){if(state?.unlockMode)$('message').textContent=e.message}
+ finally{unlockPending=false;if(keep)scheduleUnlockPoll()}
+}
 function cancelTaskPoll(){if(taskTimer!==null)clearTimeout(taskTimer);taskTimer=null}
 function scheduleTaskPoll(){cancelTaskPoll();if(pageActive&&!document.hidden&&ready&&state?.running)taskTimer=setTimeout(pollTask,2000)}
 async function pollTask(){cancelTaskPoll();try{
@@ -234,7 +243,7 @@ screen.addEventListener('pointercancel',()=>{pointerStart=null});
 screen.addEventListener('lostpointercapture',()=>{pointerStart=null});
 $('shot').onclick=()=>run(capture);
 $('auto').onchange=schedulePoll;
-document.addEventListener('visibilitychange',()=>{schedulePoll();scheduleTaskPoll()});
-window.addEventListener('pagehide',()=>{pageActive=false;cancelPoll();cancelTaskPoll()});
-window.addEventListener('pageshow',()=>{pageActive=true;schedulePoll();scheduleTaskPoll()});
+document.addEventListener('visibilitychange',()=>{schedulePoll();scheduleTaskPoll();scheduleUnlockPoll()});
+window.addEventListener('pagehide',()=>{pageActive=false;cancelPoll();cancelTaskPoll();cancelUnlockPoll()});
+window.addEventListener('pageshow',()=>{pageActive=true;schedulePoll();scheduleTaskPoll();scheduleUnlockPoll()});
 </script></body></html>

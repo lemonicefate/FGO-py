@@ -13,7 +13,7 @@ GET_PATHS = frozenset(('/', '/api/status', '/api/devices', '/api/quests',
 POST_PATHS = frozenset(('/api/queue', '/api/gesture', '/api/task/settings',
                         '/api/advanced', '/api/advanced/preset', '/api/advanced/key',
                         '/api/advanced/ratio', '/api/advanced/stop-after',
-                        '/api/connect', '/api/disconnect', '/api/unlock-mode',
+                        '/api/connect', '/api/disconnect', '/api/unlock-mode', '/api/unlock-keepalive',
                         *('/api/task/' + action for action in
                           ('start', 'pause', 'resume', 'stop', 'takeover', 'release'))))
 RESPONSE_HEADERS = frozenset(('content-type', 'cache-control', 'x-content-type-options',
