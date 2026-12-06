@@ -108,6 +108,19 @@ class TailnetGatewayTests(unittest.TestCase):
         self.assertNotIn('Tailscale-User-Login', kwargs['headers'])
 
     @patch('fgoTailnet.http.client.HTTPConnection')
+    def test_unlock_keepalive_uses_existing_authorization(self, factory):
+        response = factory.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{"pinReady":true}'
+        response.getheaders.return_value = [('Content-Type', 'application/json')]
+        url = '/api/unlock-keepalive'
+        self.assertEqual(self.client.post(url, headers=self.headers, json={}).status_code, 403)
+        factory.assert_not_called()
+        reply = self.client.post(url, headers={**self.headers, 'Origin':self.origin}, json={})
+        self.assertEqual(reply.status_code, 200)
+        self.assertTrue(reply.json['pinReady'])
+
+    @patch('fgoTailnet.http.client.HTTPConnection')
     def test_upstream_failure_is_closed(self, factory):
         factory.return_value.request.side_effect = OSError('fixture failure')
         r = self.client.get('/api/status', headers=self.headers)

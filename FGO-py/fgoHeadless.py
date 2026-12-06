@@ -31,6 +31,7 @@ class Frame:
     geometry: object = None
     expires_at: float = 0
     owner: object = None
+    small_preview: bool = False
 
 
 class RecentLog(logging.Handler):
@@ -59,6 +60,7 @@ class Controller:
         self.adapter = adapter
         self.lock = RLock()
         self.serial = None
+        self.unlock_mode = False
         self.worker = None
         self.frame = None
         self.config = config
@@ -109,6 +111,7 @@ class Controller:
                          else 'idle') if available else 'disconnected'
             return {'mode': 'headless', 'state': state,
                     'device': self.serial, 'deviceAvailable': bool(available), 'running': running,
+                    'unlockMode': self.unlock_mode,
                     'manualReady': bool(available and (not running or state=='manual_takeover')),
                     'settings': dict(self.settings), 'taskId': self.task_id,
                     'queue': [dict(item) for item in self.queue], 'queueWait':self.queue_wait,
@@ -157,6 +160,7 @@ class Controller:
                 except Exception:
                     raise ConsoleError('device_cleanup_failed', 503) from None
                 self.serial = None
+                self.unlock_mode = False
             return self.status()
 
 
@@ -263,6 +267,33 @@ class Controller:
             self.adapter.stop_after(body['count'])
             return self.status()
 
+    def set_unlock_mode(self, body):
+        with self.lock:
+            if not isinstance(body, dict) or type(body.get('enabled')) is not bool:
+                raise ConsoleError('invalid_unlock_mode', 400)
+            if self.running:
+                raise ConsoleError('worker_running')
+            if not self.status()['deviceAvailable']:
+                raise ConsoleError('device_unavailable', 503)
+            self.frame = None
+            try:
+                self.adapter.set_unlock_mode(body['enabled'])
+            except Exception:
+                raise ConsoleError('unlock_mode_failed', 503) from None
+            self.unlock_mode = body['enabled']
+            return self.status()
+
+    def unlock_keepalive(self):
+        with self.lock:
+            if not self.unlock_mode or self.running:
+                raise ConsoleError('unlock_mode_inactive')
+            if not self.status()['deviceAvailable']:
+                raise ConsoleError('device_unavailable', 503)
+            try:
+                return {'pinReady': self.adapter.keep_unlock_awake()}
+            except Exception:
+                raise ConsoleError('unlock_keepalive_failed', 503) from None
+
     def start(self, body=None):
         if not self.lock.acquire(blocking=False):
             raise ConsoleError('controller_busy')
@@ -271,6 +302,8 @@ class Controller:
                 raise ConsoleError('worker_running')
             if not self.status()['deviceAvailable']:
                 raise ConsoleError('device_unavailable', 503)
+            if self.unlock_mode:
+                raise ConsoleError('unlock_mode_active')
             if body is None:body={}
             if not isinstance(body,dict) or set(body)-{'action','preset'}:
                 raise ConsoleError('invalid_task',400)
@@ -438,7 +471,8 @@ class Controller:
                     self.frame = None
                     raise ConsoleError('geometry_changed', 409)
                 self.frame = Frame(data, width, height, time.time(), uuid4().hex, 'live',
-                                   geometry, time.monotonic() + 30, self.frame_owner())
+                                   geometry, time.monotonic() + 30, self.frame_owner(),
+                                   small_preview=self.unlock_mode)
                 return self.frame
             except ConsoleError:
                 raise
@@ -447,8 +481,10 @@ class Controller:
                 raise ConsoleError('screenshot_unavailable', 503) from None
 
 
-    def gesture(self, body):
+    def gesture(self, body, mapped=False):
         with self.lock:
+            if mapped and self.unlock_mode:
+                raise ConsoleError('unlock_mode_active')
             state = self.status()
             if not state['deviceAvailable']:
                 self.frame = None
@@ -556,7 +592,11 @@ def create_app(controller):
             import numpy as np
             decoded = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
             if decoded is not None:
-                ok, encoded = cv2.imencode('.jpg', decoded, [cv2.IMWRITE_JPEG_QUALITY, 90])
+                if frame.small_preview:
+                    scale = min(1, 960 / max(decoded.shape[:2]))
+                    if scale < 1:
+                        decoded = cv2.resize(decoded, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+                ok, encoded = cv2.imencode('.jpg', decoded, [cv2.IMWRITE_JPEG_QUALITY, 75 if frame.small_preview else 90])
                 if ok:
                     data, mimetype = encoded.tobytes(), 'image/jpeg'
         return Response(data, mimetype=mimetype, headers={
@@ -616,7 +656,7 @@ def create_app(controller):
         body=request.get_json(silent=True)
         if not isinstance(body,dict) or not isinstance(body.get('key'),str) or body['key'] not in KEYMAP:
             raise ConsoleError('invalid_key',400)
-        return jsonify(controller.gesture({'type':'tap','frame_id':body.get('frame_id'),'start':list(KEYMAP[body['key']])}))
+        return jsonify(controller.gesture({'type':'tap','frame_id':body.get('frame_id'),'start':list(KEYMAP[body['key']])}, mapped=True))
 
     @app.post('/api/advanced/ratio')
     def ratio():
@@ -637,6 +677,14 @@ def create_app(controller):
             return jsonify(controller.start(body))
         return jsonify(controller.task_action(action, body.get('task_id') if isinstance(body, dict) else None))
 
+    @app.post('/api/unlock-mode')
+    def unlock_mode():
+        return jsonify(controller.set_unlock_mode(request.get_json(silent=True)))
+
+    @app.post('/api/unlock-keepalive')
+    def unlock_keepalive():
+        return jsonify(controller.unlock_keepalive())
+
     @app.post('/api/connect')
     def connect():
         body = request.get_json(silent=True)
@@ -654,6 +702,7 @@ class AndroidAdapter:
     def __init__(self):
         self.device = None
         self._enumerator = None
+        self.unlock_mode = False
 
     def devices(self):
         # Reuse only the ADB client; query the device list afresh every time.
@@ -668,6 +717,7 @@ class AndroidAdapter:
 
     def connect(self, serial):
         import fgoDevice
+        self.unlock_mode = False
         self.device = fgoDevice.Device(serial)
         fgoDevice.device = self.device
         from fgoDetect import Detect, XDetect
@@ -690,7 +740,38 @@ class AndroidAdapter:
             raise RuntimeError('PNG encoding failed')
         return encoded.tobytes(), width, height
 
+    def unlock_adb(self, *args):
+        import subprocess
+        return subprocess.check_output(['adb', '-s', self.device.name, *args], timeout=15, stderr=subprocess.DEVNULL)
+
+    def set_unlock_mode(self, enabled):
+        if enabled:
+            self.unlock_adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
+            time.sleep(1)
+            policy = self.unlock_adb('shell', 'dumpsys', 'window', 'policy')
+            if b'showing=true' in policy:
+                if not self.pin_ready():
+                    self.unlock_adb('shell', 'input', 'keyevent', 'KEYCODE_MENU')
+                    time.sleep(1)
+        self.unlock_mode = enabled
+
+    def pin_ready(self):
+        return b'bouncerShowing: true' in self.unlock_adb('shell', 'dumpsys', 'activity', 'service', 'com.android.systemui')
+
+    def keep_unlock_awake(self):
+        if not self.unlock_mode or not self.pin_ready():
+            return False
+        self.unlock_adb('shell', 'input', 'keyevent', 'KEYCODE_SHIFT_LEFT')
+        return True
+
     def screenshot(self):
+        if self.unlock_mode:
+            import struct
+            data = self.unlock_adb('exec-out', 'screencap', '-p')
+            if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+                raise RuntimeError('Invalid PNG')
+            width, height = struct.unpack('>II', data[16:24])
+            return data, width, height
         return self.encode(self.device.screenshot())
 
     def quests(self):
@@ -777,13 +858,21 @@ class AndroidAdapter:
 
     def frame_geometry(self):
         android = self.device.I
+        if self.unlock_mode:
+            return ('unlock', android.adb.get_display_info()['orientation'], android.adb.shell('wm size'))
         return (tuple(android.render), tuple(android.border), android.scale,
                 android.rotation_watcher.current_orientation)
 
     def tap(self, point):
+        if self.unlock_mode:
+            self.unlock_adb('shell', 'input', 'tap', *map(str, point))
+            return
         self.device.I.touch(point)
 
     def swipe(self, start, end):
+        if self.unlock_mode:
+            self.unlock_adb('shell', 'input', 'swipe', *map(str, start + end), '300')
+            return
         self.device.I.swipe(start, end)
 
     def cached_screenshot(self):

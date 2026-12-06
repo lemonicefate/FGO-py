@@ -13,13 +13,15 @@ function browser() {
   let settings={mode:'manual',teamIndex:0,repeat:1,appleKind:0,appleTotal:0};
   let taskResult=null, takeover=false, queue=[], queueWait=true, activeAction=null;
   let advanced={autoFormation:false,stopOnDefeated:true,stopOnKizunaReisou:true,specialDrop:0};
+  let unlockMode=false, pinReady=true;
   const gestures = [];
-  const status = () => ({device: connected ? 'fixture-1' : null, deviceAvailable: connected, manualReady: connected&&(!running||takeover), running, taskId:'fixture-task', settings, taskResult, queue, queueWait, advanced, activeAction, logs:['fixture log'], state: connected ? (running?(takeover?'manual_takeover':paused?'paused':'running'):'idle') : 'disconnected'});
+  const status = () => ({device: connected ? 'fixture-1' : null, deviceAvailable: connected, manualReady: connected&&(!running||takeover), unlockMode, running, taskId:'fixture-task', settings, taskResult, queue, queueWait, advanced, activeAction, logs:['fixture log'], state: connected ? (running?(takeover?'manual_takeover':paused?'paused':'running'):'idle') : 'disconnected'});
   const element = name => {
     if (!elements.has(name)) elements.set(name, {
       value: '', checked: false, hidden: false, disabled: false,
       replaceChildren(...options) { this.value = options[0]?.value || ''; },
       removeAttribute(name) { delete this[name]; },
+      setAttribute(name, value) { this[name] = value; },
       addEventListener(event, fn) { this[event] = fn; },
       getBoundingClientRect() { return {left: 20, top: 10, width: 640, height: 400}; },
       setPointerCapture() {},
@@ -46,6 +48,8 @@ function browser() {
         await delay(url);
         return {ok: true, headers: {get: k => headers[k]}, blob: async () => ({})};
       }
+      if (url.endsWith('/unlock-mode')) unlockMode=JSON.parse(opts.body).enabled;
+      if (url.endsWith('/unlock-keepalive')) return {ok:true,json:async()=>({pinReady})};
       if (url.endsWith('/gesture')) {gestures.push(JSON.parse(opts.body)); return {ok: true, json: async () => ({accepted: true})};}
       if (url.endsWith('/quests')) return {ok:true,json:async()=>({quests:[{id:'1-2-3-0',label:'Fixture A'},{id:'1-2-4-0',label:'Fixture B'}]})};
       if (url.endsWith('/queue')) {const b=JSON.parse(opts.body);queue=b.items;queueWait=b.wait;}
@@ -59,7 +63,7 @@ function browser() {
       if (url.endsWith('/task/resume')) paused=false;
       if (url.endsWith('/task/stop')) {running=false;paused=false;taskResult={outcome:'stopped'};}
       if (url.endsWith('/connect')) connected = true;
-      if (url.endsWith('/disconnect')) connected = false;
+      if (url.endsWith('/disconnect')) {connected = false;unlockMode=false;}
       const data = url.endsWith('/devices') ? {devices: ['fixture-1']} : status();
       await delay(url);
       return {ok: true, json: async () => data};
@@ -73,6 +77,23 @@ function browser() {
     async login() {await listeners.get('DOMContentLoaded')(); await element('connect').onclick()},
   };
 }
+
+test('unlock keepalive runs while preview is pending and stops when leaving mode', async () => {
+  const b=browser();await b.login();
+  const release=b.deferNext('/api/screenshot');
+  const opening=b.element('unlockMode').onclick();
+  while(!b.events.includes('/api/screenshot')) await Promise.resolve();
+  assert.equal(b.timers.size,1);
+  await b.fireTimer();
+  assert.ok(b.events.includes('/api/unlock-keepalive'));
+  release();await opening;
+  b.document.hidden=true;b.listeners.get('visibilitychange')();
+  assert.equal(b.timers.size,0);
+  b.document.hidden=false;b.listeners.get('visibilitychange')();
+  assert.equal(b.timers.size,1);
+  await b.element('unlockMode').onclick();
+  assert.equal(b.timers.size,0);
+});
 
 test('non-JSON screenshot error invalidates previous live frame', async () => {
   const b=browser();await b.login();await b.element('shot').onclick();

@@ -41,6 +41,7 @@ input[type=number],pre,#frameInfo{font-family:var(--mono);font-variant-numeric:t
 select,textarea,input:not([type=checkbox]){width:100%;min-width:0;border-color:var(--muted)}
 .screen-controls{justify-content:space-between;margin:16px 0 12px}
 .screen-well{position:relative;aspect-ratio:16/9;background:var(--sunken);border:1px solid var(--rule);display:grid;place-items:center;overflow:hidden}
+.screen-well[data-unlock="true"]{aspect-ratio:9/16;width:min(100%,45vh);margin-inline:auto}
 .screen-well:has(#screen[hidden])::before{content:"尚未擷取遊戲畫面";color:var(--muted);font-size:14px}
 #screen{width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;display:block}
 [hidden],#screen[hidden]{display:none!important}
@@ -70,7 +71,7 @@ a{color:var(--secondary);text-underline-offset:3px;white-space:nowrap}
 <button id="scan" disabled>重新掃描</button><button id="connect" disabled>連接</button>
 <button id="disconnect" disabled>中斷</button><button id="refresh" disabled>更新狀態</button></div>
 <p id="message" role="status"></p></section>
-<section class="screen-panel"><h2>遊戲畫面</h2><div class="screen-controls"><label><input id="auto" type="checkbox"> 自動更新（2 秒）</label><button id="shot" disabled>更新截圖</button></div><div class="screen-well"><img id="screen" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" hidden alt="FGO 遊戲畫面"></div><p id="frameInfo">尚未擷取</p><p>閒置時可點擊或拖曳即時畫面；畫面失效時請重新擷取。</p></section>
+<section class="screen-panel"><h2>遊戲畫面</h2><div class="screen-controls"><label><input id="auto" type="checkbox"> 自動更新（2 秒）</label><button id="unlockMode" disabled>&#25913;&#30452;&#21521;&#25163;&#21205;&#35299;&#37782;&#25163;&#27231;</button><button id="shot" disabled>更新截圖</button></div><div class="screen-well" id="screenWell"><img id="screen" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" hidden alt="FGO 遊戲畫面"></div><p id="frameInfo">尚未擷取</p><p>閒置時可點擊或拖曳即時畫面；畫面失效時請重新擷取。</p></section>
 <section class="task-panel"><h2>刷關任務</h2><label>模式 <select id="mode"><option value="manual">手動定位（預設）</option><option value="navigation">既有關卡導航</option></select></label><p>手動模式請先進入關卡。導航僅支援既有清單；活動關卡請手動定位。</p><div id="navPanel" hidden><button id="loadQuests">載入支援關卡</button><select id="quest" aria-label="關卡"></select><label>關卡次數（0 不限）<input id="times" type="number" min="0" max="1919810" value="1"></label><button id="addQuest">加入佇列</button><label>佇列 <select id="queueList" size="4"></select></label><button id="queueUp">上移</button><button id="queueDown">下移</button><button id="queueRemove">移除</button><button id="queueClear">清空</button><label><input id="queueWait" type="checkbox" checked>等待 AP 回復（原始導航行為）</label></div>
 <div class="fields"><label>隊伍（0 沿用目前隊伍）<input id="teamIndex" type="number" min="0" max="15" value="0"></label>
 <label>戰鬥次數（0 不限）<input id="repeat" type="number" min="0" max="1919810" value="1"></label>
@@ -82,6 +83,7 @@ a{color:var(--secondary);text-underline-offset:3px;white-space:nowrap}
 <script>
 let ready=false,busy=false,state=null,frame=null,blobUrl=null,pollTimer=null,pageActive=true,pointerStart=null,taskTimer=null,questLabels={};
 let actionEpoch=0,frameEpoch=0,statusPolling=false,autoCapturePending=null;
+let unlockTimer=null,unlockPending=false;
 const $=id=>document.getElementById(id);
 async function api(path,method='GET',body){
  const r=await fetch('/api/'+path,{method,cache:'no-store',headers:{'X-FGO-Console':'1','Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -94,7 +96,8 @@ const advancedIdle=['loadAdvanced','saveAdvanced','advancedAction','runAdvanced'
 function renderQueue(){const q=$('queueList'),previous=q.value;q.replaceChildren(...(state?.queue||[]).map((item,i)=>new Option((questLabels[item.quest]||item.quest)+' × '+item.times,String(i))));if(previous!==''&&Number(previous)<(state?.queue||[]).length)q.value=previous;}
 function showMode(){$('navPanel').hidden=$('mode').value!=='navigation';}
 function show(s){
- if(!s.deviceAvailable||state?.device!==s.device||state?.manualReady!==s.manualReady)clearFrame();
+ $('screenWell').setAttribute('data-unlock',String(!!s.unlockMode));
+ if(!s.deviceAvailable||state?.device!==s.device||state?.manualReady!==s.manualReady||state?.unlockMode!==s.unlockMode)clearFrame();
  if(s.settings&&(!state||s.running||state.running||JSON.stringify(state.settings)!==JSON.stringify(s.settings))){
   for(const key of settingKeys)$(key).value=String(s.settings[key]);
   $('mode').value=s.settings.mode;
@@ -102,15 +105,17 @@ function show(s){
  if(s.advanced&&JSON.stringify(state?.advanced)!==JSON.stringify(s.advanced)){for(const k of advancedKeys)$(k).checked=s.advanced[k];$('specialDrop').value=String(s.advanced.specialDrop);}
  const changedQueue=JSON.stringify(state?.queue)!==JSON.stringify(s.queue);state=s;if(changedQueue)renderQueue();$('queueWait').checked=s.queueWait??true;showMode();$('status').textContent=(s.deviceAvailable?'已連線：':'未連線 ')+(s.device||'')+' ／ '+s.state;
  $('taskResult').textContent=s.taskResult?JSON.stringify(s.taskResult,null,2):'尚未執行';
- $('logs').textContent=(s.logs||[]).join('\n');scheduleTaskPoll();
+ $('logs').textContent=(s.logs||[]).join('\n');scheduleTaskPoll();scheduleUnlockPoll();
 }
 function buttons(){for(const id of ['scan','refresh'])$(id).disabled=busy||!ready;
  $('connect').disabled=busy||!ready||!state||state.device!==null||!$('devices').value;
  $('disconnect').disabled=busy||!ready||!state||state.device===null||state.running;
+ $('unlockMode').textContent=state?.unlockMode?'\u5df2\u89e3\u9396\u8fd4\u56de\u6a6b\u5411':'\u6539\u76f4\u5411\u624b\u52d5\u89e3\u9396\u624b\u6a5f';
+ $('unlockMode').disabled=busy||!ready||!state?.deviceAvailable||state.running;
  $('shot').disabled=busy||!ready||!state?.deviceAvailable;
  for(const id of [...settingKeys,'mode','save','loadQuests','quest','times','addQuest','queueList','queueUp','queueDown','queueRemove','queueClear','queueWait'])$(id).disabled=busy||!ready||!state||state.running;
  if($('mode').value==='navigation')$('repeat').disabled=true;
- $('start').disabled=busy||!ready||!state?.deviceAvailable||state.running||!!pointerStart;
+ $('start').disabled=busy||!ready||!state?.deviceAvailable||state.running||state.unlockMode||!!pointerStart;
  $('pause').disabled=busy||state?.state!=='running';
  $('resume').disabled=busy||state?.state!=='paused';
  $('stop').disabled=busy||!state?.running||state.state==='stopping';
@@ -118,19 +123,20 @@ function buttons(){for(const id of ['scan','refresh'])$(id).disabled=busy||!read
  $('release').disabled=busy||state?.state!=='manual_takeover';
  $('errorShot').disabled=busy||!state?.taskResult?.errorScreenshotAvailable;
  for(const id of advancedIdle)$(id).disabled=busy||!ready||!state||state.running;
- for(const id of ['runAdvanced','forceRatio','resetRatio'])$(id).disabled=busy||!state?.deviceAvailable||state.running;
+ for(const id of ['runAdvanced','forceRatio','resetRatio'])$(id).disabled=busy||!state?.deviceAvailable||state.running||state.unlockMode;
  for(const id of ['stopAfter','stopAfterCount'])$(id).disabled=busy||!state?.running||!['main','classic'].includes(state.activeAction)||['manual_takeover','stopping'].includes(state.state);
- $('sendKey').disabled=busy||!!autoCapturePending||!state?.manualReady||frame?.source!=='live'||!$('mappedKey').value;
+ $('sendKey').disabled=busy||!!autoCapturePending||!state?.manualReady||state?.unlockMode||frame?.source!=='live'||!$('mappedKey').value;
  $('downloadShot').disabled=busy||!blobUrl;
 }
 async function run(fn){if(busy)return;busy=true;actionEpoch++;buttons();$('message').textContent='';
  try{await fn()}catch(e){$('message').textContent=e.message}finally{busy=false;buttons()}}
 async function scan(){const r=await api('devices');$('devices').replaceChildren(...r.devices.map(v=>new Option(v,v)))}
-$('login').onclick=()=>run(async()=>{clearFrame();ready=false;state=null;try{show(await api('status'));await scan();ready=true}catch(e){$('status').textContent='控制台連線失敗';throw e}schedulePoll();scheduleTaskPoll()});
+$('login').onclick=()=>run(async()=>{clearFrame();ready=false;state=null;try{show(await api('status'));await scan();ready=true}catch(e){$('status').textContent='控制台連線失敗';throw e}schedulePoll();scheduleTaskPoll();scheduleUnlockPoll()});
 window.addEventListener('DOMContentLoaded',()=>$('login').onclick());
 $('scan').onclick=()=>run(scan);$('devices').onchange=buttons;
 $('refresh').onclick=()=>run(async()=>show(await api('status')));
 $('connect').onclick=()=>run(async()=>show(await api('connect','POST',{serial:$('devices').value})));
+$('unlockMode').onclick=()=>run(async()=>{clearFrame();show(await api('unlock-mode','POST',{enabled:!state.unlockMode}));await capture()});
 $('disconnect').onclick=()=>run(async()=>show(await api('disconnect','POST',{})));
 async function capture(path='screenshot',epoch=actionEpoch){
  if(autoCapturePending)await autoCapturePending.catch(()=>{});
@@ -156,6 +162,14 @@ async function poll(){cancelPoll();try{
  try{await autoCapturePending}catch(e){if(epoch===actionEpoch)$('message').textContent=e.message}
  finally{autoCapturePending=null;buttons()}
  }finally{schedulePoll()}}
+function cancelUnlockPoll(){if(unlockTimer!==null)clearTimeout(unlockTimer);unlockTimer=null}
+function scheduleUnlockPoll(){cancelUnlockPoll();if(pageActive&&!document.hidden&&ready&&state?.unlockMode&&state?.deviceAvailable&&!unlockPending)unlockTimer=setTimeout(pollUnlock,2000)}
+async function pollUnlock(){
+ cancelUnlockPoll();if(!pageActive||document.hidden||!ready||!state?.unlockMode||!state?.deviceAvailable||unlockPending)return;
+ unlockPending=true;let keep=false;
+ try{keep=(await api('unlock-keepalive','POST',{})).pinReady}catch(e){if(state?.unlockMode)$('message').textContent=e.message}
+ finally{unlockPending=false;if(keep)scheduleUnlockPoll()}
+}
 function cancelTaskPoll(){if(taskTimer!==null)clearTimeout(taskTimer);taskTimer=null}
 function scheduleTaskPoll(){cancelTaskPoll();if(pageActive&&!document.hidden&&ready&&state?.running)taskTimer=setTimeout(pollTask,2000)}
 async function pollTask(){cancelTaskPoll();try{
@@ -229,7 +243,7 @@ screen.addEventListener('pointercancel',()=>{pointerStart=null});
 screen.addEventListener('lostpointercapture',()=>{pointerStart=null});
 $('shot').onclick=()=>run(capture);
 $('auto').onchange=schedulePoll;
-document.addEventListener('visibilitychange',()=>{schedulePoll();scheduleTaskPoll()});
-window.addEventListener('pagehide',()=>{pageActive=false;cancelPoll();cancelTaskPoll()});
-window.addEventListener('pageshow',()=>{pageActive=true;schedulePoll();scheduleTaskPoll()});
+document.addEventListener('visibilitychange',()=>{schedulePoll();scheduleTaskPoll();scheduleUnlockPoll()});
+window.addEventListener('pagehide',()=>{pageActive=false;cancelPoll();cancelTaskPoll();cancelUnlockPoll()});
+window.addEventListener('pageshow',()=>{pageActive=true;schedulePoll();scheduleTaskPoll();scheduleUnlockPoll()});
 </script></body></html>
