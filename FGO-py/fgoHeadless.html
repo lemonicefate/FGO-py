@@ -41,6 +41,7 @@ input[type=number],pre,#frameInfo{font-family:var(--mono);font-variant-numeric:t
 select,textarea,input:not([type=checkbox]){width:100%;min-width:0;border-color:var(--muted)}
 .screen-controls{justify-content:space-between;margin:16px 0 12px}
 .screen-well{position:relative;aspect-ratio:16/9;background:var(--sunken);border:1px solid var(--rule);display:grid;place-items:center;overflow:hidden}
+.screen-well[data-unlock="true"]{aspect-ratio:9/16;width:min(100%,45vh);margin-inline:auto}
 .screen-well:has(#screen[hidden])::before{content:"尚未擷取遊戲畫面";color:var(--muted);font-size:14px}
 #screen{width:100%;height:100%;object-fit:contain;touch-action:none;user-select:none;display:block}
 [hidden],#screen[hidden]{display:none!important}
@@ -70,7 +71,7 @@ a{color:var(--secondary);text-underline-offset:3px;white-space:nowrap}
 <button id="scan" disabled>重新掃描</button><button id="connect" disabled>連接</button>
 <button id="disconnect" disabled>中斷</button><button id="refresh" disabled>更新狀態</button></div>
 <p id="message" role="status"></p></section>
-<section class="screen-panel"><h2>遊戲畫面</h2><div class="screen-controls"><label><input id="auto" type="checkbox"> 自動更新（2 秒）</label><button id="unlockMode" disabled>&#25913;&#30452;&#21521;&#25163;&#21205;&#35299;&#37782;&#25163;&#27231;</button><button id="shot" disabled>更新截圖</button></div><div class="screen-well"><img id="screen" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" hidden alt="FGO 遊戲畫面"></div><p id="frameInfo">尚未擷取</p><p>閒置時可點擊或拖曳即時畫面；畫面失效時請重新擷取。</p></section>
+<section class="screen-panel"><h2>遊戲畫面</h2><div class="screen-controls"><label><input id="auto" type="checkbox"> 自動更新（2 秒）</label><button id="unlockMode" disabled>&#25913;&#30452;&#21521;&#25163;&#21205;&#35299;&#37782;&#25163;&#27231;</button><button id="shot" disabled>更新截圖</button></div><div class="screen-well" id="screenWell"><img id="screen" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" hidden alt="FGO 遊戲畫面"></div><p id="frameInfo">尚未擷取</p><p>閒置時可點擊或拖曳即時畫面；畫面失效時請重新擷取。</p></section>
 <section class="task-panel"><h2>刷關任務</h2><label>模式 <select id="mode"><option value="manual">手動定位（預設）</option><option value="navigation">既有關卡導航</option></select></label><p>手動模式請先進入關卡。導航僅支援既有清單；活動關卡請手動定位。</p><div id="navPanel" hidden><button id="loadQuests">載入支援關卡</button><select id="quest" aria-label="關卡"></select><label>關卡次數（0 不限）<input id="times" type="number" min="0" max="1919810" value="1"></label><button id="addQuest">加入佇列</button><label>佇列 <select id="queueList" size="4"></select></label><button id="queueUp">上移</button><button id="queueDown">下移</button><button id="queueRemove">移除</button><button id="queueClear">清空</button><label><input id="queueWait" type="checkbox" checked>等待 AP 回復（原始導航行為）</label></div>
 <div class="fields"><label>隊伍（0 沿用目前隊伍）<input id="teamIndex" type="number" min="0" max="15" value="0"></label>
 <label>戰鬥次數（0 不限）<input id="repeat" type="number" min="0" max="1919810" value="1"></label>
@@ -94,6 +95,7 @@ const advancedIdle=['loadAdvanced','saveAdvanced','advancedAction','runAdvanced'
 function renderQueue(){const q=$('queueList'),previous=q.value;q.replaceChildren(...(state?.queue||[]).map((item,i)=>new Option((questLabels[item.quest]||item.quest)+' × '+item.times,String(i))));if(previous!==''&&Number(previous)<(state?.queue||[]).length)q.value=previous;}
 function showMode(){$('navPanel').hidden=$('mode').value!=='navigation';}
 function show(s){
+ $('screenWell').setAttribute('data-unlock',String(!!s.unlockMode));
  if(!s.deviceAvailable||state?.device!==s.device||state?.manualReady!==s.manualReady||state?.unlockMode!==s.unlockMode)clearFrame();
  if(s.settings&&(!state||s.running||state.running||JSON.stringify(state.settings)!==JSON.stringify(s.settings))){
   for(const key of settingKeys)$(key).value=String(s.settings[key]);
@@ -140,7 +142,7 @@ async function capture(path='screenshot',epoch=actionEpoch){
  if(epoch!==actionEpoch||(path==='screenshot'&&!state?.deviceAvailable))return;
  const generation=frameEpoch;
  const current=()=>epoch===actionEpoch&&generation===frameEpoch;
- const r=await fetch('/api/'+path,{headers:{'X-FGO-Console':'1',Accept:path==='screenshot'?'image/jpeg':'image/png'},cache:'no-store'});
+ const r=await fetch('/api/'+path,{headers:{'X-FGO-Console':'1',Accept:path==='screenshot'&&!state?.unlockMode?'image/jpeg':'image/png'},cache:'no-store'});
  if(!current())return;
  if(!r.ok){const error=(await r.json().catch(()=>null))?.error||r.status;if(current()){clearFrame();throw Error(error)}return}
  const next={id:r.headers.get('X-Frame-Id'),width:Number(r.headers.get('X-Frame-Width')),height:Number(r.headers.get('X-Frame-Height')),source:r.headers.get('X-Frame-Source'),time:Number(r.headers.get('X-Frame-Time'))};
