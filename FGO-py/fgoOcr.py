@@ -2,8 +2,8 @@ from pponnxcr import TextSystem
 from fgoLogging import getLogger,logit
 logger=getLogger('Ocr')
 
-# Stage counters use narrow glyphs: PaddleOCR sometimes reads a '1' as I, i, l, or |.
-_STAGE_DIGIT_TRANSLATION = str.maketrans({'I':'1', 'i':'1', 'l':'1', '|':'1'})
+# Stage counters use narrow glyphs: PaddleOCR sometimes reads a '1' as I, i, l, r, or |.
+_STAGE_DIGIT_TRANSLATION = str.maketrans({'I':'1', 'i':'1', 'r':'1', 'l':'1', '|':'1'})
 
 def parseStageNumber(raw):
     text = raw.strip().translate(_STAGE_DIGIT_TRANSLATION)
