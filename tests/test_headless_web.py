@@ -284,6 +284,25 @@ class ConsoleTests(unittest.TestCase):
         self.client.post('/api/connect', headers=self.auth, json={'serial': 'fixture-1'})
         return self.client.get('/api/screenshot', headers=self.auth).headers['X-Frame-Id']
 
+    def test_manual_unlock_roundtrip(self):
+        from unittest.mock import Mock
+        old = self.connect_and_capture()
+        self.adapter.set_unlock_mode = Mock()
+        reply = self.client.post('/api/unlock-mode', headers=self.auth, json={'enabled': True})
+        self.assertEqual(reply.status_code, 200)
+        self.assertTrue(reply.json['unlockMode'])
+        self.adapter.set_unlock_mode.assert_called_once_with(True)
+        self.assertEqual(self.client.post('/api/gesture', headers=self.auth, json={'type':'tap','frame_id':old,'start':[1,2]}).status_code, 409)
+        self.adapter.screenshot = lambda: (b'portrait', 1440, 2560)
+        frame = self.client.get('/api/screenshot', headers=self.auth)
+        self.assertEqual(frame.headers['X-Frame-Height'], '2560')
+        self.assertEqual(self.client.post('/api/gesture', headers=self.auth, json={'type':'tap','frame_id':frame.headers['X-Frame-Id'],'start':[100,2000]}).status_code, 200)
+        self.assertEqual(self.adapter.gestures[-1], ('tap',(100,2000)))
+        self.assertEqual(self.client.post('/api/task/start', headers=self.auth, json={}).status_code, 409)
+        reply = self.client.post('/api/unlock-mode', headers=self.auth, json={'enabled':False})
+        self.assertFalse(reply.json['unlockMode'])
+        self.adapter.set_unlock_mode.assert_called_with(False)
+
     def test_idle_gestures_require_current_single_use_frame(self):
         frame = self.connect_and_capture()
         body = {'type': 'tap', 'frame_id': frame, 'start': [1279, 719]}
